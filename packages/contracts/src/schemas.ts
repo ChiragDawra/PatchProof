@@ -508,9 +508,10 @@ export const EvidenceBundleSchema = z.object({
   generation: z.number().int().min(1),
   mode: ModeSchema,
   alert: NormalizedAlertSchema,
-  triage: TriageDecisionSchema,
-  snapshot: SnapshotRefSchema,
-  baseline: BaselineReportSchema,
+  /** Absent when the run ended before the stage that produces it (for example an early abstention). */
+  triage: TriageDecisionSchema.optional(),
+  snapshot: SnapshotRefSchema.optional(),
+  baseline: BaselineReportSchema.optional(),
   attempts: z.array(
     z.object({ candidate: CandidatePatchSchema, report: VerificationReportSchema }),
   ),
