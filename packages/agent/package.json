@@ -11,6 +11,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@patchproof/contracts": "workspace:*"
+    "@anthropic-ai/sdk": "1.14.0",
+    "@patchproof/contracts": "workspace:*",
+    "@patchproof/policy": "workspace:*",
+    "zod": "4.6.7"
   }
 }

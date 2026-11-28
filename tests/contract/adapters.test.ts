@@ -8,7 +8,7 @@ import {
   type PublicationRequest,
 } from "@patchproof/contracts";
 import { computeCandidateDigest } from "@patchproof/contracts/hash";
-import { AnthropicRepairAgent, FixtureRepairAgent } from "@patchproof/agent";
+import { FixtureRepairAgent } from "@patchproof/agent";
 import {
   buildMarker,
   OctokitGitHubAdapter,
@@ -301,20 +301,6 @@ describe("real adapters and policy fail closed until implemented", () => {
     [
       "LiveKnowledgeAdapter.advisoriesFor",
       () => new LiveKnowledgeAdapter().advisoriesFor(PKG, signal),
-    ],
-    [
-      "AnthropicRepairAgent.run",
-      () =>
-        new AnthropicRepairAgent({ model: "claude-opus-5-5" }).run(
-          {} as never,
-          {
-            tools: new RecordingToolHost(),
-            verifyProposal: async () => {
-              throw new Error("unused");
-            },
-          },
-          signal,
-        ),
     ],
     ["replayEvidence", () => replayEvidence({} as never, signal)],
   ];
