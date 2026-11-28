@@ -16,11 +16,7 @@ import {
   SandboxGitHubAdapter,
 } from "@patchproof/github";
 import { CassetteKnowledgeAdapter, LiveKnowledgeAdapter } from "@patchproof/knowledge";
-import {
-  evaluatePatchPolicy,
-  evaluatePublicationPredicate,
-  DEFAULT_AGENT_BUDGET,
-} from "@patchproof/policy";
+import { evaluatePublicationPredicate, DEFAULT_AGENT_BUDGET } from "@patchproof/policy";
 import { DockerSandboxAdapter, SMOKE_SUMMARY, SmokeSandboxAdapter } from "@patchproof/sandbox";
 import { replayEvidence } from "@patchproof/verifier";
 import { BASE_SHA, makeAlert, makeContext, makeRepo, RecordingToolHost } from "./helpers";
@@ -327,12 +323,14 @@ describe("real adapters and policy fail closed until implemented", () => {
     await expect(Promise.resolve().then(call)).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 
-  it("policy placeholders throw instead of authorizing", () => {
-    expect(() => evaluatePatchPolicy({} as never)).toThrow(
-      expect.objectContaining({ code: "NOT_IMPLEMENTED" }),
-    );
-    expect(() => evaluatePublicationPredicate({} as never)).toThrow(
-      expect.objectContaining({ code: "NOT_IMPLEMENTED" }),
-    );
+  it("publication policy refuses empty evidence instead of authorizing", () => {
+    const decision = evaluatePublicationPredicate({
+      mode: "sandbox",
+      executor: "docker_worker",
+      baselineGates: [],
+      candidateGates: [],
+      publishGates: [],
+    });
+    expect(decision.authorized).toBe(false);
   });
 });
