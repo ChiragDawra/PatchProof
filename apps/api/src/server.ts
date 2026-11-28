@@ -1,6 +1,7 @@
 import { isPatchProofError } from "@patchproof/contracts";
 import { buildApp } from "./app";
 import { loadConfig, loadDotEnv } from "./config";
+import { createControlPlane, recoverInterruptedRuns } from "./core/control-plane";
 import { openDatabase } from "./db/connection";
 import { pendingMigrations } from "./db/migrate";
 
@@ -16,10 +17,14 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const app = await buildApp({ config, db });
+  const plane = createControlPlane({ config, db });
+  const recovered = recoverInterruptedRuns(db, plane.notifier);
+  const app = await buildApp({ config, db, plane });
+  if (recovered.failed + recovered.needsReview > 0) app.log.warn(recovered, "recovered interrupted runs");
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "shutting down");
+    plane.scheduler.stop();
     await app.close();
     db.close();
     process.exit(0);
@@ -28,10 +33,8 @@ async function main(): Promise<void> {
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
 
   await app.listen({ host: config.host, port: config.port });
-  app.log.info(
-    { mode: config.mode, modelProvider: config.modelProvider },
-    "PatchProof API ready (scaffold: most routes return NOT_IMPLEMENTED)",
-  );
+  plane.scheduler.start();
+  app.log.info({ mode: config.mode, modelProvider: config.modelProvider }, "PatchProof control plane ready");
 }
 
 main().catch((error: unknown) => {

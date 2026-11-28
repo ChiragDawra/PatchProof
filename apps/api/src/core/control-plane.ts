@@ -1,4 +1,13 @@
-import { PatchProofError, type ContentStore, type GitHubAdapter, type KnowledgeAdapter, type RepairAgent, type RepoRef, type SandboxAdapter } from "@patchproof/contracts";
+import {
+  PatchProofError,
+  type ContentStore,
+  type GitHubAdapter,
+  type KnowledgeAdapter,
+  type RepairAgent,
+  type RepoRef,
+  type RunState,
+  type SandboxAdapter,
+} from "@patchproof/contracts";
 import { AnthropicRepairAgent, FixtureRepairAgent } from "@patchproof/agent";
 import { OctokitGitHubAdapter, SandboxGitHubAdapter } from "@patchproof/github";
 import { CassetteKnowledgeAdapter, LiveKnowledgeAdapter } from "@patchproof/knowledge";
@@ -190,6 +199,10 @@ export class StopService {
     return isGlobalStopActive(this.deps.db);
   }
 
+  activeRunIds(): string[] {
+    return this.deps.cancellation.activeRunIds();
+  }
+
   /** POST /runs/:id/cancel. Queued runs are cancelled directly; active runs are aborted. */
   async cancelRun(runId: string, actor: string): Promise<void> {
     const { db, cancellation, resolver, notifier } = this.deps;
@@ -211,6 +224,31 @@ export class StopService {
     }
     notifier.notify();
   }
+}
+
+/**
+ * Restart strategy (docs/SYSTEM_DESIGN.md section 15): never blindly resume half-done commands.
+ * Interrupted work becomes FAILED INTERRUPTED (retry creates a new generation); a run that may
+ * have written to GitHub goes through RECONCILING to NEEDS_REVIEW for a human to confirm.
+ */
+export function recoverInterruptedRuns(db: Db, notifier: RunNotifier): { failed: number; needsReview: number } {
+  const rows = db
+    .prepare("SELECT id, state, revision FROM runs WHERE state NOT IN ('QUEUED','SUCCEEDED','ABSTAINED','FAILED','CANCELLED','NEEDS_REVIEW','SUPERSEDED')")
+    .all() as Array<{ id: string; state: RunState; revision: number }>;
+  let failed = 0;
+  let needsReview = 0;
+  for (const row of rows) {
+    const cursor = new RunCursor(db, row.id, row, () => notifier.notify());
+    if (row.state === "PUBLISHING" || row.state === "RECONCILING") {
+      if (row.state === "PUBLISHING") cursor.to("RECONCILING", "system");
+      cursor.finish("NEEDS_REVIEW", "PUBLICATION_UNKNOWN", "Interrupted during publication; confirm the PR state manually.");
+      needsReview += 1;
+    } else {
+      cursor.finish("FAILED", "INTERRUPTED", "The control plane restarted while this run was in progress.");
+      failed += 1;
+    }
+  }
+  return { failed, needsReview };
 }
 
 export interface ControlPlane {

@@ -62,7 +62,7 @@ describe("error envelope", () => {
 
   it("answers unimplemented routes with 501 instead of fake data", async () => {
     const server = await setup();
-    const res = await server.inject({ method: "GET", url: "/api/v1/runs" });
+    const res = await server.inject({ method: "GET", url: "/api/v1/trap/results" });
     expect(res.statusCode).toBe(501);
     expect(res.json().error.code).toBe("NOT_IMPLEMENTED");
   });
@@ -97,7 +97,8 @@ describe("operator authentication", () => {
       url: "/api/v1/system/stop",
       headers: { cookie, [CSRF_HEADER]: "1" },
     });
-    expect(ok.statusCode).toBe(501);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ stopped: true });
   });
 
   it("refuses sessions when no operator token is configured", async () => {

@@ -144,7 +144,7 @@ describe("kill switch and cancellation", () => {
     let resolver: HangingBaselineResolver | undefined;
     const t = createTestPlane({}, (config, store) => (resolver = new HangingBaselineResolver(config, store)));
     const { runId } = await t.plane.runs.createSandboxRun("smoke");
-    t.plane.scheduler.kick();
+    t.plane.scheduler.start();
     await waitFor(() => loadRun(t.db, runId)?.state === "BASELINING");
 
     const result = await t.plane.stop.stop("operator");
@@ -156,6 +156,8 @@ describe("kill switch and cancellation", () => {
     await expect(t.plane.runs.createSandboxRun("smoke-repair")).rejects.toMatchObject({ code: "STOP_ACTIVE" });
     t.plane.stop.resume("operator");
     await expect(t.plane.runs.createSandboxRun("smoke-repair")).resolves.toMatchObject({ duplicate: false });
+    t.plane.scheduler.stop();
+    await t.plane.scheduler.waitForIdle(5000);
     expect(verifyAuditChain(t.db).ok).toBe(true);
   });
 

@@ -613,3 +613,9 @@ Implemented in packages/contracts during scaffold; consumers already use them.
   `@patchproof/contracts/hash` (sha256Hex, gitBlobSha, computeCandidateDigest, computeAuditHash).
 - Migration 001 omits PRAGMA lines; connection.ts sets them (journal_mode cannot change inside
   the migration transaction).
+- `ContentStore` interface (`put(content) -> ContentRef`, `get(sha256)`): one content-addressed
+  store shared by sandbox, policy, agent and publication. `SmokeSandboxOptions.store` writes to it.
+- `EvidenceBundle.triage`, `.snapshot`, `.baseline` are optional: absent when a run ended before
+  the stage that produces them (early abstention, triage rejection).
+- Migration 002: `runs.snapshot_json`, `publication_intents.receipt_json`, `runs_alert_idx`.
+- Extra read route `GET /api/v1/sandbox/fixtures` lists registered sandbox scenarios.

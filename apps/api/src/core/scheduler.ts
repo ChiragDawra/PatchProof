@@ -28,12 +28,13 @@ export class Scheduler {
     this.timer = null;
   }
 
+  /** Schedules an immediate tick. A scheduler that was never started (or was stopped) does nothing. */
   kick(): void {
-    if (this.pendingKick) return;
+    if (!this.timer || this.pendingKick) return;
     this.pendingKick = true;
     setImmediate(() => {
       this.pendingKick = false;
-      this.tick();
+      if (this.timer) this.tick();
     });
   }
 
@@ -67,9 +68,13 @@ export class Scheduler {
   }
 
   private tick(): void {
-    if (this.active || isGlobalStopActive(this.deps.db)) return;
-    const next = nextQueuedRunId(this.deps.db);
-    if (next) void this.run(next);
+    try {
+      if (this.active || isGlobalStopActive(this.deps.db)) return;
+      const next = nextQueuedRunId(this.deps.db);
+      if (next) void this.run(next);
+    } catch {
+      // Database unavailable (shutdown): skip this tick.
+    }
   }
 
   private run(runId: string): Promise<unknown> {

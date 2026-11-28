@@ -55,6 +55,59 @@ export function buildEvidence(db: Db, config: AppConfig, runId: string): Evidenc
   });
 }
 
+/** GET /runs/:id: everything the dashboard needs for one run, in one response. */
+export function buildRunDetail(db: Db, runId: string) {
+  const run = loadRun(db, runId);
+  if (!run) throw new PatchProofError("NOT_FOUND", `run ${runId} not found`);
+  const alert = loadAlert(db, run.alertId);
+  const gates = listGateResults(db, runId);
+  const intent = db.prepare("SELECT status, branch_name, pr_number, pr_url, receipt_json FROM publication_intents WHERE run_id = ?").get(runId) as
+    | { status: string; branch_name: string; pr_number: number | null; pr_url: string | null; receipt_json: string | null }
+    | undefined;
+  return {
+    run: {
+      id: run.id,
+      state: run.state,
+      generation: run.generation,
+      trigger: run.trigger,
+      attemptCount: run.attemptCount,
+      baseSha: run.baseSha,
+      targetVersion: run.targetVersion,
+      majorUpgrade: run.majorUpgrade,
+      candidateDigest: run.candidateDigest,
+      reasonCode: run.reasonCode,
+      diagnosis: run.diagnosis,
+      modelCostUsd: run.modelCostUsd,
+      supersededBy: run.supersededBy,
+      createdAt: run.createdAt,
+      updatedAt: run.updatedAt,
+      finishedAt: run.finishedAt,
+    },
+    alert,
+    triage: run.triage,
+    baselineGates: gates.filter((g) => g.phase === "baseline").map((g) => g.gate),
+    attempts: listAttempts(db, runId).map((a) => ({
+      attempt: a.candidate.attempt,
+      digest: a.candidate.digest,
+      edits: a.candidate.edits.map((e) => ({ path: e.path, origin: e.origin })),
+      gates: gates.filter((g) => g.phase === "candidate" && g.attempt === a.candidate.attempt).map((g) => g.gate),
+      diagnostics: a.report?.diagnostics ?? [],
+    })),
+    publishGates: gates.filter((g) => g.phase === "publish" || g.phase === "post_publish").map((g) => g.gate),
+    agentSteps: listAgentSteps(db, runId),
+    modelCalls: listModelCalls(db, runId),
+    publication: intent
+      ? {
+          status: intent.status,
+          branchName: intent.branch_name,
+          prNumber: intent.pr_number,
+          prUrl: intent.pr_url,
+          simulated: intent.receipt_json ? PublicationReceiptSchema.parse(JSON.parse(intent.receipt_json)).simulated : null,
+        }
+      : null,
+  };
+}
+
 /** GET /runs/:id/trace: every audit event for the run as JSONL, hash chain included. */
 export function buildTrace(db: Db, runId: string): string {
   if (!loadRun(db, runId)) throw new PatchProofError("NOT_FOUND", `run ${runId} not found`);
