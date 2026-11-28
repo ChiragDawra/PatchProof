@@ -1,0 +1,3 @@
+# Field names to be confirmed against the official Agentware brief/FAQ before submission.
+track = "developer-workflow"
+pitch = "An autonomous agent that turns security upgrades that break the build into independently verified draft PRs, and abstains with a diagnosis when it cannot prove a fix."

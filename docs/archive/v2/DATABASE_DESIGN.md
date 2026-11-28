@@ -1,0 +1,197 @@
+# Database Design
+
+## Engine
+
+SQLite with WAL and foreign key enforcement.
+
+Canonical migration:
+apps/api/src/db/migrations/001_initial.sql
+
+```sql
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
+
+CREATE TABLE repositories (
+    id TEXT PRIMARY KEY,
+    provider_repo_id TEXT NOT NULL UNIQUE,
+    installation_id TEXT,
+    owner TEXT NOT NULL,
+    name TEXT NOT NULL,
+    default_branch TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('sandbox','github')),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE alerts (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL REFERENCES repositories(id),
+    external_alert_id TEXT NOT NULL,
+    advisory_id TEXT NOT NULL,
+    package_name TEXT NOT NULL,
+    vulnerable_version TEXT NOT NULL,
+    fixed_version TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(repository_id, external_alert_id)
+);
+
+CREATE TABLE webhook_deliveries (
+    delivery_id TEXT PRIMARY KEY,
+    body_sha256 TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    alert_id TEXT REFERENCES alerts(id),
+    received_at TEXT NOT NULL
+);
+
+CREATE TABLE runs (
+    id TEXT PRIMARY KEY,
+    alert_id TEXT NOT NULL REFERENCES alerts(id),
+    repository_id TEXT NOT NULL REFERENCES repositories(id),
+    idempotency_key TEXT NOT NULL UNIQUE,
+    base_sha TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN (
+        'QUEUED','BASELINING','PLANNING','VERIFYING',
+        'REPAIRING','READY_TO_PUBLISH','PUBLISHING',
+        'RECONCILING','SUCCEEDED','FAILED',
+        'CANCELLED','NEEDS_REVIEW'
+    )),
+    revision INTEGER NOT NULL DEFAULT 0,
+    attempt_count INTEGER NOT NULL DEFAULT 0
+        CHECK(attempt_count BETWEEN 0 AND 2),
+    cancel_requested INTEGER NOT NULL DEFAULT 0,
+    candidate_digest TEXT,
+    baseline_json TEXT,
+    error_code TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    finished_at TEXT
+);
+
+CREATE INDEX runs_state_idx ON runs(state, created_at);
+CREATE INDEX runs_repo_idx ON runs(repository_id, created_at);
+
+CREATE TABLE attempts (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id),
+    attempt_number INTEGER NOT NULL
+        CHECK(attempt_number BETWEEN 1 AND 2),
+    candidate_digest TEXT NOT NULL,
+    patch_json TEXT NOT NULL,
+    verification_json TEXT,
+    created_at TEXT NOT NULL,
+    finished_at TEXT,
+    UNIQUE(run_id, attempt_number)
+);
+
+CREATE TABLE gate_results (
+    id TEXT PRIMARY KEY,
+    attempt_id TEXT NOT NULL REFERENCES attempts(id),
+    gate_name TEXT NOT NULL,
+    status TEXT NOT NULL
+        CHECK(status IN ('PASS','FAIL','UNKNOWN')),
+    evidence_json TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE(attempt_id, gate_name)
+);
+
+CREATE TABLE audit_events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT REFERENCES runs(id),
+    event_type TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX audit_run_seq_idx ON audit_events(run_id, seq);
+
+CREATE TABLE artifacts (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id),
+    artifact_type TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK(size_bytes >= 0),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE publication_intents (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id),
+    branch_name TEXT NOT NULL UNIQUE,
+    candidate_digest TEXT NOT NULL,
+    expected_base_sha TEXT NOT NULL,
+    expected_commit_sha TEXT,
+    status TEXT NOT NULL CHECK(status IN (
+        'PENDING','BRANCH_CREATED','PR_CREATED',
+        'UNKNOWN','FAILED'
+    )),
+    pr_number INTEGER,
+    pr_url TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE system_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+INSERT INTO system_settings(key, value_json, updated_at)
+VALUES ('global_stop', 'false', CURRENT_TIMESTAMP);
+```
+
+## Transactions
+
+### Intake
+
+1. Authenticate webhook before transaction.
+2. Insert delivery ID and body digest.
+3. Upsert repository and alert.
+4. Resolve base SHA outside long-running DB transactions.
+5. Insert logical run using unique idempotency key.
+6. Append RUN_CREATED event in the same transaction.
+
+A duplicate delivery with a different body digest is rejected.
+A duplicate logical run returns the existing run ID.
+
+### State transition
+
+Use compare-and-swap:
+
+```sql
+UPDATE runs
+SET state = ?, revision = revision + 1, updated_at = ?
+WHERE id = ? AND state = ? AND revision = ?;
+```
+
+Require exactly one changed row.
+Insert the corresponding audit event in the same transaction.
+
+### Publication
+
+Persist publication intent before external writes.
+Never hold a DB transaction open across a network request.
+After uncertain responses, reconcile using the deterministic branch
+and run marker before attempting another write.
+
+## Storage rules
+
+- UTC ISO-8601 timestamps.
+- UUID identifiers generated by trusted application code.
+- JSON fields validated using canonical Zod schemas.
+- Credentials never stored in these tables.
+- Private source artifacts disabled by default.
+- Logs bounded and redacted.
+- Artifacts stored outside the web root.
+
+## Retention
+
+Default artifact retention: 7 days.
+Default audit metadata retention: 30 days.
+Do not delete active run artifacts.
+Provide explicit operator-controlled cleanup.
+
+Audit is append-only through application interfaces.
+It is not cryptographically tamper-proof against a database administrator.

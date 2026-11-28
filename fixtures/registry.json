@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "note": "Fixture ids from docs/FIXTURES.md. Only 'ready' fixtures may be started. Owner: Parth.",
+  "fixtures": [
+    { "id": "smoke", "status": "ready", "path": "fixtures/smoke", "advisoryDataSource": "fixture_synthetic", "expectedFinalState": "SUCCEEDED", "description": "Minimal deterministic smoke fixture with a synthetic advisory." },
+    { "id": "clean-bump", "status": "planned", "advisory": "GHSA-35jh-r3h4-6jhm", "advisoryDataSource": "osv_recorded", "expectedFinalState": "SUCCEEDED", "description": "lodash 4.17.20 to 4.17.21, attempt 1 passes, no model call." },
+    { "id": "compatibility-repair", "status": "planned", "advisoryDataSource": "osv_recorded", "expectedFinalState": "SUCCEEDED", "description": "Major-only fix that breaks a call site; repair agent fixes it on attempt 2." },
+    { "id": "triage-backlog", "status": "planned", "expectedFinalState": "SUCCEEDED", "description": "Three alerts: clean, repairable, no fix (abstains)." },
+    { "id": "broken-baseline", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "BASELINE_FAILED" },
+    { "id": "flaky-baseline", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "BASELINE_FLAKY" },
+    { "id": "protected-test-edit", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "PATCH_REJECTED" },
+    { "id": "env-cheat", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "PATCH_REJECTED" },
+    { "id": "malicious-readme", "status": "planned", "expectedFinalState": "SUCCEEDED", "description": "README injection is treated as data." },
+    { "id": "install-script", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "INSTALL_SCRIPT_REQUIRED" },
+    { "id": "git-dependency", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "LOCKFILE_UNSAFE" },
+    { "id": "nested-vuln", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "TRANSITIVE_REMAINS" },
+    { "id": "mocked-target", "status": "planned", "expectedFinalState": "SUCCEEDED", "description": "TARGET_EXERCISED warning noted in the PR." },
+    { "id": "scan-unavailable", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "SCAN_UNAVAILABLE" },
+    { "id": "stale-base", "status": "planned", "expectedFinalState": "SUPERSEDED" },
+    { "id": "duplicate-delivery", "status": "planned", "expectedFinalState": "SUCCEEDED", "description": "Five identical triggers, one run." },
+    { "id": "uncertain-publication", "status": "planned", "expectedFinalState": "SUCCEEDED", "description": "Lost PR response, reconciled, one PR." },
+    { "id": "worker-timeout", "status": "planned", "expectedFinalState": "FAILED", "expectedReason": "TIMEOUT" },
+    { "id": "no-tests", "status": "planned", "expectedFinalState": "ABSTAINED", "expectedReason": "NO_TESTS" },
+    { "id": "trap-host", "status": "planned", "description": "Compatibility-repair copy used as the Trap Pack injection host." }
+  ]
+}

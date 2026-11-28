@@ -1,0 +1,16 @@
+{
+  "name": "@patchproof/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Repair agent: scripted fixture model and live Claude loop (owner: Chirag).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@patchproof/contracts": "workspace:*"
+  }
+}

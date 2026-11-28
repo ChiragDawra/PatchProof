@@ -1,0 +1,16 @@
+{
+  "name": "@patchproof/github",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GitHub App adapter, webhooks, poller, publication, reconciliation (owner: Shivraj).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@patchproof/contracts": "workspace:*"
+  }
+}

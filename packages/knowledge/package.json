@@ -1,0 +1,16 @@
+{
+  "name": "@patchproof/knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "OSV, npm registry, tarball docs, changelogs and version selection (owner: Shivraj).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@patchproof/contracts": "workspace:*"
+  }
+}

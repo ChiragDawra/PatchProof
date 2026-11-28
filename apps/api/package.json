@@ -1,0 +1,31 @@
+{
+  "name": "@patchproof/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PatchProof control plane: intake, orchestrator, policy wiring, API and SSE (owner: Chirag).",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "db:migrate": "tsx src/cli/migrate.ts",
+    "audit:verify": "tsx src/cli/audit-verify.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@patchproof/agent": "workspace:*",
+    "@patchproof/contracts": "workspace:*",
+    "@patchproof/github": "workspace:*",
+    "@patchproof/knowledge": "workspace:*",
+    "@patchproof/policy": "workspace:*",
+    "@patchproof/sandbox": "workspace:*",
+    "@patchproof/verifier": "workspace:*",
+    "better-sqlite3": "13.2.0",
+    "fastify": "5.12.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "tsx": "4.23.15"
+  }
+}

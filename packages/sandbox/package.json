@@ -1,0 +1,16 @@
+{
+  "name": "@patchproof/sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Trusted launcher, fetch/exec containers and SandboxAdapter implementations (owner: Parth).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@patchproof/contracts": "workspace:*"
+  }
+}

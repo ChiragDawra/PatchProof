@@ -1,0 +1,74 @@
+# PatchProof
+
+**Dependabot finds it. PatchProof fixes it, and proves it.**
+
+PatchProof is an autonomous agent for the security upgrades that break your build.
+It picks up open Dependabot alerts, applies the minimal safe upgrade, and when
+the new version breaks your code, a Claude repair agent investigates and proposes
+a small fix. An independent, deterministic verifier then decides whether the
+result may be published. You get one evidence-rich draft PR, or a clear
+explanation of why it abstained.
+
+Agentware 2026, Developer Workflow track. Team: Chirag, Parth, Shivraj.
+
+## How it works
+
+1. Trigger: webhook or poller sees an open alert. No human needed.
+2. Triage: pick the lowest safe version (majors only when necessary) or abstain.
+3. Baseline: install, build and test twice in an offline sandbox.
+4. Bump: deterministic upgrade, verified from a fresh snapshot.
+5. Repair: if it breaks, the agent reads code, type definitions, changelog and
+   failures through read-only tools, then proposes edits.
+6. Verify: policy, then a fresh sandbox run, then 18 gates computed outside the sandbox.
+7. Publish: one draft PR whose Git tree is proven identical to what was verified.
+
+The model proposes. Code disposes.
+
+## Quick start (sandbox, no credentials, under 15 minutes)
+
+Prerequisites: Node 24, pnpm 10 (via corepack), Docker running.
+
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+pnpm setup:demo        # migrate DB, build worker image, warm fixture cache
+pnpm dev               # API on :3001, dashboard on :5173
+pnpm demo              # runs compatibility-repair end to end
+pnpm trap              # runs the Trap Pack, writes tests/trap/RESULTS.md
+```
+
+Open http://127.0.0.1:5173. Without an API key, the repair agent uses a scripted
+fixture model and every screen says so.
+
+## API keys and tiers
+
+| Key | Needed for | Tier |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Live repair agent (`claude-opus-5-5`) | Any paid tier; about $0.10 to $1.00 per repaired run |
+| GitHub App (id, private key, webhook secret) | Live GitHub mode | Free GitHub account |
+
+Neither is needed for sandbox mode.
+
+## Safety (enforced in code)
+
+Guardrails in code, live monitoring, a kill switch with measured stop latency,
+and a hash-chained audit trail. Details: [SAFETY.md](SAFETY.md).
+Trap Pack results: [tests/trap/RESULTS.md](tests/trap/RESULTS.md).
+Run traces: [traces/](traces/).
+
+## Docs
+
+[SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) (architecture),
+[AGENT.md](AGENT.md) (models, tools, loop),
+[SECURITY.md](docs/SECURITY.md), [TRAP_PACK.md](docs/TRAP_PACK.md), [INDEX.md](docs/INDEX.md).
+
+## Honest limits
+
+A successful run verifies the targeted advisory and the repository's own checks.
+It does not prove the repository is secure or that the change is semantically
+correct. Human review is required before merge. Containers reduce risk but are
+not a perfect boundary.
+
+## License
+
+MIT.

@@ -1,0 +1,18 @@
+{
+  "id": "smoke",
+  "synthetic": true,
+  "description": "Minimal deterministic fixture for wiring checks. The advisory below is synthetic.",
+  "alert": {
+    "advisoryId": "GHSA-ppsm-0000-0000",
+    "aliases": [],
+    "packageName": "patchproof-synthetic-lib",
+    "vulnerableRange": "< 1.1.0",
+    "firstPatchedVersion": "1.1.0",
+    "severity": "LOW"
+  },
+  "testProfile": "node_test",
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1
+  }
+}

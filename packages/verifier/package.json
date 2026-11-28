@@ -1,0 +1,16 @@
+{
+  "name": "@patchproof/verifier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Trusted evaluator: gates, lockfile analysis, test parsing, OSV scan, replay (owner: Parth).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@patchproof/contracts": "workspace:*"
+  }
+}

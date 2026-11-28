@@ -1,0 +1,22 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# local state
+data/*
+!data/.gitkeep
+.code-review-graph/
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# editor / tooling
+.vscode/
+.idea/
+.claude/settings.local.json

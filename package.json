@@ -1,0 +1,54 @@
+{
+  "name": "patchproof",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Autonomous agent that turns security upgrades that break the build into independently verified draft PRs.",
+  "license": "MIT",
+  "packageManager": "pnpm@10.14.0",
+  "engines": {
+    "node": ">=24.21.0 <25"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @patchproof/api --filter @patchproof/web run dev",
+    "build": "pnpm typecheck && pnpm --filter @patchproof/web run build",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --parallel run typecheck",
+    "test": "vitest run",
+    "test:integration": "node scripts/not-implemented.mjs test:integration",
+    "test:e2e": "node scripts/not-implemented.mjs test:e2e",
+    "db:migrate": "pnpm --filter @patchproof/api run db:migrate",
+    "db:prune": "node scripts/not-implemented.mjs db:prune",
+    "worker:build": "docker build -t patchproof-worker:local worker",
+    "setup:demo": "pnpm db:migrate && pnpm worker:build",
+    "demo": "node scripts/not-implemented.mjs demo",
+    "trap": "node scripts/not-implemented.mjs trap",
+    "replay": "node scripts/not-implemented.mjs replay",
+    "stop": "node scripts/not-implemented.mjs stop",
+    "audit:verify": "pnpm --filter @patchproof/api run audit:verify",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@patchproof/agent": "workspace:*",
+    "@patchproof/contracts": "workspace:*",
+    "@patchproof/github": "workspace:*",
+    "@patchproof/knowledge": "workspace:*",
+    "@patchproof/policy": "workspace:*",
+    "@patchproof/sandbox": "workspace:*",
+    "@patchproof/verifier": "workspace:*",
+    "@types/node": "24.19.4",
+    "eslint": "10.16.0",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild"
+    ]
+  }
+}
