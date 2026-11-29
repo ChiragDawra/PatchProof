@@ -75,6 +75,21 @@ interface RunScope {
   signal: AbortSignal;
 }
 
+/**
+ * Adapter errors that are decisions about the input, not system failures: missing or conflicting
+ * advisory data and unsupported repositories end as ABSTAINED with a diagnosis (never a pass).
+ */
+const ABSTAIN_ON_ERROR: readonly ErrorCode[] = [
+  "SCAN_UNAVAILABLE",
+  "DATA_CONFLICT_UNRESOLVED",
+  "NO_SAFE_FIXED_VERSION",
+  "MAJOR_NOT_ALLOWED",
+  "INVALID_ALERT",
+  "UNSUPPORTED_REPO",
+  "UNSUPPORTED_DEPENDENCY",
+  "TARGET_NOT_PRESENT",
+];
+
 type Verification =
   | { kind: "rejected"; policy: PolicyResult; summary: string }
   | { kind: "verified"; candidate: CandidatePatch; report: VerificationReport }
@@ -477,6 +492,7 @@ export class Orchestrator {
       if (cursor.state === "RECONCILING") return cursor.finish("NEEDS_REVIEW", "PUBLICATION_UNKNOWN", message);
       const cancelled = code === "CANCELLED" || code === "STOP_ACTIVE";
       if (cancelled && canTransition(cursor.state, "CANCELLED")) return cursor.finish("CANCELLED", code, message);
+      if (ABSTAIN_ON_ERROR.includes(code) && canTransition(cursor.state, "ABSTAINED")) return cursor.finish("ABSTAINED", code, message);
       if (canTransition(cursor.state, "FAILED")) return cursor.finish("FAILED", code, message);
     } catch {
       // The run changed underneath us (for example an operator action); leave it as recorded.

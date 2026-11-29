@@ -6,6 +6,7 @@ import type {
   TestRunResult,
   VerificationReport,
 } from "@patchproof/contracts";
+import { isMandatoryGate } from "@patchproof/policy";
 
 export function buildPrTitle(alert: NormalizedAlert, candidate: CandidatePatch): string {
   return `fix(deps): bump ${candidate.targetPackage} ${candidate.fromVersion} → ${candidate.toVersion} (${alert.advisoryId})`;
@@ -30,6 +31,8 @@ export function buildPrBody(input: {
   const { alert, candidate, baseline, report } = input;
   const repairEdits = candidate.edits.filter((e) => e.origin === "repair_agent");
   const executor = report.env.executor;
+  // Advisory gates that did not pass never block publication, so reviewers must see them up front.
+  const warnings = report.gates.filter((g) => !isMandatoryGate(g.name) && g.status !== "PASS" && g.status !== "NOT_APPLICABLE");
   const lines = [
     "## PatchProof: verified security upgrade",
     "",
@@ -45,6 +48,9 @@ export function buildPrBody(input: {
     `| Attempts | ${candidate.attempt} |`,
     `| Source edits | ${repairEdits.length === 0 ? "none (dependency bump only)" : `${repairEdits.length} file(s) written by the repair agent (label: ai-source-edits)`} |`,
     "",
+    ...(warnings.length
+      ? ["### Warnings", "", ...warnings.map((g) => `- **${g.name} ${g.status}**: ${g.summary.slice(0, 200)}`), ""]
+      : []),
     "### Independent verification",
     "",
     "| Gate | Baseline | Candidate |",
