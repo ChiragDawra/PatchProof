@@ -13,3 +13,5 @@ export { SnapshotToolHost, UNREADABLE_GLOBS } from "./tool-host";
 export type { ToolHostOptions, ToolHostSources } from "./tool-host";
 export { TOOL_DEFINITIONS, TOOL_INPUT_SCHEMAS, isAgentToolName } from "./tools";
 export { PROMPT_VERSION, SYSTEM_PROMPT, buildTaskMessage } from "./prompt";
+export { RecordingModelClient, ScriptedModelClient } from "./fixture-model";
+export type { RecordedTurn, ScriptedBlock, ScriptedTurn } from "./fixture-model";

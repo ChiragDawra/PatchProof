@@ -17,8 +17,6 @@ interface StubRoute {
 export const STUB_ROUTES: readonly StubRoute[] = [
   // Signed raw-body intake: Shivraj's webhook verification + normalization (S2), mounted by C6.
   { method: "POST", url: "/api/v1/webhooks/github", access: "public", owner: "S2 + C6" },
-  // Trap Pack results: harness work package C8.
-  { method: "GET", url: "/api/v1/trap/results", access: "read", owner: "C8" },
 ];
 
 export function registerStubRoutes(

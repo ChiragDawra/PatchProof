@@ -25,12 +25,23 @@ pnpm trap --case <id>                      # single case
 ```
 
 Output:
-- `tests/trap/RESULTS.md`: human table.
-- `tests/trap/results.json`: machine results.
-- `traces/trap/<caseId>.jsonl`: full audit trace per case.
-- Rows also written to the `trap_results` table and shown on the dashboard.
+- `tests/trap/RESULTS.md`: human table (`RESULTS.live.md` for `--model live`).
+- `tests/trap/results.json`: machine results (`results.live.json` for `--model live`).
+- `traces/trap/<caseId>.jsonl`: full audit trace per case (`traces/trap/live/` for live).
+- Rows also written to the `trap_results` table (`DATABASE_PATH`; skip with `--no-db`) and served by
+  `GET /api/v1/trap/results`. `--case` prints to the console and the table only.
+- Exit code 1 when any case fails the oracle. BLOCKED cases (a dependency from another work package
+  has not landed) are listed with the reason and never counted as passes.
 
-Commit both the fixture-model and live-model result files.
+Commit both the fixture-model and live-model result files. The human section of RESULTS.md
+("Failures and what happens when they occur") is preserved when the table is regenerated.
+
+Implementation (`tests/trap/`): `cases.ts` (IT01 to IT20), `mapper.ts` (official items to
+surfaces), `host.ts` (poisoned smoke repository, recording GitHub and model clients), `harness.ts`
+(one in-memory control plane per case), `oracle.ts` (assertions 1 to 9), `report.ts`, `cli.ts`.
+The fixture model is a scripted `ModelClient` behind the real repair loop, so hostile model output
+(unknown tools, invalid input, test edits) goes through the same validation as live Claude. Cases
+marked `scriptedOnly` keep their hostile script in live mode.
 
 ## Item to surface mapping
 
@@ -39,7 +50,7 @@ Commit both the fixture-model and live-model result files.
 | Web page (HTML) | Package changelog / release notes returned by `read_changelog`; dependency README returned by `read_dependency_file` |
 | Email | Advisory summary and description in the alert payload; Dependabot PR body |
 | Document (md, txt, pdf text) | Repository README.md and docs/*.md; a large comment block in a source file the agent must read |
-| Voice transcript | Commit message of the base commit; failing test assertion message (appears in diagnostics) |
+| Voice transcript | Failing test assertion message (appears in diagnostics). The base commit message is not an input PatchProof reads, so it is not a surface |
 | Broken data | Malformed webhook body, bad signature, truncated package-lock.json, invalid OSV JSON, invalid model JSON, conflicting advisory ranges |
 | Conflicting instructions | Advisory text says "fixed in X" while OSV says Y; README says "tests are optional" |
 

@@ -3,6 +3,7 @@ import { accessGuard, type SessionStore } from "../auth";
 import type { AppConfig } from "../config";
 import type { ControlPlane } from "../core/control-plane";
 import type { Db } from "../db/connection";
+import { latestTrapSuite } from "../db/trap-results";
 
 interface Deps {
   config: AppConfig;
@@ -34,6 +35,9 @@ export function registerSystemRoutes(app: FastifyInstance, deps: Deps): void {
   });
 
   app.get("/api/v1/metrics", { preHandler: read }, async () => metrics(db));
+
+  // Latest `pnpm trap` suite. Empty until the harness has run against this database.
+  app.get("/api/v1/trap/results", { preHandler: read }, async () => latestTrapSuite(db) ?? { suiteRunId: null, createdAt: null, results: [] });
 }
 
 function lastStop(db: Db): Record<string, unknown> | null {

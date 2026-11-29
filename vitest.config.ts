@@ -7,6 +7,7 @@ export default defineConfig({
       "packages/*/test/**/*.test.ts",
       "apps/api/test/**/*.test.ts",
       "tests/contract/**/*.test.ts",
+      "tests/trap/**/*.test.ts",
     ],
   },
 });

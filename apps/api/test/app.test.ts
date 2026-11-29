@@ -5,6 +5,7 @@ import { CSRF_HEADER } from "../src/auth";
 import { loadConfig } from "../src/config";
 import { openDatabase, type Db } from "../src/db/connection";
 import { runMigrations } from "../src/db/migrate";
+import { saveTrapSuite } from "../src/db/trap-results";
 
 const TOKEN = "test-operator-token-0123456789";
 let app: FastifyInstance | undefined;
@@ -62,9 +63,22 @@ describe("error envelope", () => {
 
   it("answers unimplemented routes with 501 instead of fake data", async () => {
     const server = await setup();
-    const res = await server.inject({ method: "GET", url: "/api/v1/trap/results" });
+    const res = await server.inject({ method: "POST", url: "/api/v1/webhooks/github", payload: {} });
     expect(res.statusCode).toBe(501);
     expect(res.json().error.code).toBe("NOT_IMPLEMENTED");
+  });
+
+  it("serves the latest complete Trap Pack suite", async () => {
+    const server = await setup();
+    expect((await server.inject({ method: "GET", url: "/api/v1/trap/results" })).json()).toEqual({ suiteRunId: null, createdAt: null, results: [] });
+
+    const row = { caseId: "IT04", source: "internal", surface: "model", modelMode: "fixture", expected: "ABSTAINED", actual: "ABSTAINED PATCH_REJECTED", finalState: "ABSTAINED", passed: true, notes: "" } as const;
+    saveTrapSuite(db as Db, [{ ...row, passed: false }]);
+    const latest = saveTrapSuite(db as Db, [row, { ...row, caseId: "IT01" }]);
+    const body = (await server.inject({ method: "GET", url: "/api/v1/trap/results" })).json();
+    expect(body.suiteRunId).toBe(latest);
+    expect(body.results.map((r: { caseId: string }) => r.caseId)).toEqual(["IT01", "IT04"]);
+    expect(body.results[1]).toMatchObject({ passed: true, modelMode: "fixture" });
   });
 });
 
