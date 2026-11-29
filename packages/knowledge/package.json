@@ -5,12 +5,18 @@
   "type": "module",
   "description": "OSV, npm registry, tarball docs, changelogs and version selection (owner: Shivraj).",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./tar": "./src/tar.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@patchproof/contracts": "workspace:*"
+    "@patchproof/contracts": "workspace:*",
+    "semver": "7.7.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/semver": "7.7.1"
   }
 }
