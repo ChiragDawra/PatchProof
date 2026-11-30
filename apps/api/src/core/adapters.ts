@@ -21,7 +21,7 @@ import { OctokitGitHubAdapter, SandboxGitHubAdapter, type CallRecord, type Denie
 import { CassetteKnowledgeAdapter, LiveKnowledgeAdapter } from "@patchproof/knowledge";
 import { DockerSandboxAdapter, SmokeSandboxAdapter } from "@patchproof/sandbox";
 import type { AppConfig } from "../config";
-import { FixtureCatalog, fixtureBaseSha } from "./fixtures";
+import { FixtureCatalog, fixtureBaseSha, isFixtureHarnessFile } from "./fixtures";
 import {
   SANDBOX_SCENARIOS,
   scenarioAlert,
@@ -37,6 +37,8 @@ export interface RunAdapters {
   knowledge: KnowledgeAdapter;
   agent: RepairAgent;
   editableRoots: string[];
+  /** Files the repair agent must not see. Fixtures hide their answers; real repositories set nothing. */
+  hiddenFromAgent?: (path: string) => boolean;
 }
 
 export interface AdapterResolver {
@@ -173,6 +175,7 @@ export class SandboxAdapterResolver implements AdapterResolver {
       knowledge: new LazyKnowledge(() => this.catalog.knowledge(id, this.store)),
       agent: createRepairAgent(this.config, this.catalog.script(id)),
       editableRoots: fixture.editableRoots,
+      hiddenFromAgent: isFixtureHarnessFile,
     };
   }
 }

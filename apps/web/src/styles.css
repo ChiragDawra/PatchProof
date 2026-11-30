@@ -471,3 +471,93 @@ select {
     width: 100%;
   }
 }
+
+/* Demo polish: run summary, metric tiles and larger pipeline steps. */
+.app {
+  max-width: 1600px;
+  padding: 24px;
+}
+h1 {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+.hero {
+  --tone: var(--accent);
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--tone);
+  border-radius: 12px;
+  padding: 22px 24px;
+  background: var(--panel);
+}
+.hero-good {
+  --tone: var(--pass);
+}
+.hero-bad {
+  --tone: var(--fail);
+}
+.hero-warn {
+  --tone: var(--unknown);
+}
+.hero p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.hero-kicker {
+  color: var(--muted);
+  font-size: 13px;
+}
+.hero .hero-title {
+  margin: 4px 0;
+  font-size: 32px;
+  font-weight: 800;
+}
+.hero-headline {
+  color: var(--tone);
+  font-size: 18px;
+  font-weight: 600;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 18px 0 0;
+}
+.tile {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.tile dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tile dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.stage {
+  flex: 1 1 auto;
+  padding: 10px;
+  text-align: center;
+  font-size: 12px;
+}
+.untrusted summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stage-active {
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}

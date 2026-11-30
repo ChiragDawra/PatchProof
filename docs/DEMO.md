@@ -77,8 +77,8 @@ prove semantic correctness.
 
 ## Dashboard (mission control)
 
-- Header: mode badge (LIVE GITHUB / SANDBOX), model badge (LIVE CLAUDE / LIVE
-  GEMINI / FIXTURE MODEL), poller status, big red STOP button, stop-latency readout.
+- Header: mode badge (LIVE GITHUB / SANDBOX), server model badge (the run summary
+  shows the model each run really used), poller status, big red STOP button, stop-latency readout.
 - Left: triage queue with scores and abstain reasons.
 - Center: pipeline stepper, gate matrix (baseline vs attempt 1 vs attempt 2),
   live agent transcript (tool name, redacted input, result summary), diff viewer.

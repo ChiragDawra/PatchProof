@@ -20,10 +20,14 @@ export function ChangesPanel({ attempts }: { attempts: RunDetail["attempts"] }) 
             ))}
           </ul>
           {a.diagnostics.map((d, i) => (
-            <p key={`${d.kind}-${i}`} className="untrusted">
-              {d.kind}
-              {d.file ? ` · ${d.file}${d.line ? `:${d.line}` : ""}` : ""}: {d.message}
-            </p>
+            <details key={`${d.kind}-${i}`} className="untrusted">
+              <summary>
+                {d.kind}
+                {d.file ? ` · ${d.file}${d.line ? `:${d.line}` : ""}` : ""}:{" "}
+                {d.message.split("\n", 1)[0]}
+              </summary>
+              {d.message}
+            </details>
           ))}
         </div>
       ))}

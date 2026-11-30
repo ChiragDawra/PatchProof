@@ -311,10 +311,11 @@ export class Orchestrator {
       },
     };
 
+    const hidden = adapters.hiddenFromAgent ?? (() => false);
     const tools = new SnapshotToolHost({
       sources: {
-        listFiles: () => adapters.sandbox.listSnapshotFiles(ctx.snapshot),
-        readFile: (path) => adapters.sandbox.readSnapshotFile(ctx.snapshot, path),
+        listFiles: async () => (await adapters.sandbox.listSnapshotFiles(ctx.snapshot)).filter((path) => !hidden(path)),
+        readFile: async (path) => (hidden(path) ? null : adapters.sandbox.readSnapshotFile(ctx.snapshot, path)),
         readDependencyFile: (pkg, version, path) => this.dependencyFile(adapters, pkg, version, path, signal),
         changelog: (pkg, from, to) => adapters.knowledge.changelog(pkg, from, to, signal),
         diagnostics: () => lastReport.diagnostics,

@@ -3,6 +3,7 @@ import { AuditPanel } from "../components/AuditPanel";
 import { ChangesPanel } from "../components/ChangesPanel";
 import { GateMatrix } from "../components/GateMatrix";
 import { Pipeline } from "../components/Pipeline";
+import { RunHero } from "../components/RunHero";
 import { ProofCard } from "../components/ProofCard";
 import { TriagePanel } from "../components/TriagePanel";
 import { useRunEvents } from "../lib/events";
@@ -28,10 +29,14 @@ export function RunDetail({ runId, onRun }: { runId: string; onRun: (id: string)
             Showing older data. {error.code}: {error.message}
           </p>
         )}
+        <RunHero detail={data} />
         <Pipeline steps={pipelineSteps(data.run.state, events)} />
         <TriagePanel detail={data} />
         <GateMatrix matrix={gateMatrix(data)} />
-        <AgentTranscript steps={data.agentSteps} />
+        <AgentTranscript
+          steps={data.agentSteps}
+          started={events.some((e) => e.type === "STATE_CHANGED" && e.payload.to === "REPAIRING")}
+        />
         <ChangesPanel attempts={data.attempts} />
       </div>
       <div className="center">

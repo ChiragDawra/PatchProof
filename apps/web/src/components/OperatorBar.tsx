@@ -17,6 +17,7 @@ export function OperatorBar({ status, onStarted }: Props) {
   );
   const [token, setToken] = useState("");
   const [chosen, setChosen] = useState("");
+  const [signedIn, setSignedIn] = useState(false);
   const [message, setMessage] = useState("");
   const list = fixtures.data?.fixtures ?? [];
   const fixtureId = chosen || list[0]?.id || "";
@@ -25,6 +26,7 @@ export function OperatorBar({ status, onStarted }: Props) {
     event.preventDefault();
     const result = await signIn(token);
     setToken("");
+    setSignedIn(result.ok);
     setMessage(result.ok ? "Signed in." : `${result.code}: ${result.message}`);
   }
 
@@ -43,19 +45,21 @@ export function OperatorBar({ status, onStarted }: Props) {
 
   return (
     <div className="operator">
-      <form onSubmit={(e) => void login(e)}>
-        <input
-          type="password"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          placeholder="Operator token"
-          aria-label="Operator token"
-          autoComplete="off"
-        />
-        <button type="submit" className="button" disabled={!token}>
-          Sign in
-        </button>
-      </form>
+      {!signedIn && (
+        <form onSubmit={(e) => void login(e)}>
+          <input
+            type="password"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="Operator token"
+            aria-label="Operator token"
+            autoComplete="off"
+          />
+          <button type="submit" className="button" disabled={!token}>
+            Sign in
+          </button>
+        </form>
+      )}
       {sandbox && (
         <form onSubmit={(e) => void start(e)}>
           <select

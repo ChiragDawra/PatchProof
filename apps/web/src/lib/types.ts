@@ -67,6 +67,21 @@ export interface RunDetail {
   } | null;
 }
 
+export interface TrapSuite {
+  suiteRunId: string | null;
+  createdAt: string | null;
+  results: Array<{
+    caseId: string;
+    source: "official" | "internal";
+    surface: string;
+    modelMode: "fixture" | "live";
+    expected: string;
+    actual: string;
+    passed: boolean;
+    notes: string;
+  }>;
+}
+
 export interface Metrics {
   runs: { total: number; byState: Record<string, number> };
   verifiedPrs: number;

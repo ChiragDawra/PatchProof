@@ -9,6 +9,7 @@ import {
   injectionFlags,
   mergeEvents,
   pipelineSteps,
+  runSummary,
   safePrLink,
 } from "../src/lib/view";
 
@@ -35,6 +36,37 @@ const gate = (name: GateResult["name"], status: GateResult["status"]): GateResul
   durationMs: 1,
   summary: "s",
   evidence: {},
+});
+
+describe("runSummary", () => {
+  const detail = (over: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    ({
+      run: { state: "SUCCEEDED", reasonCode: null, attemptCount: 2, modelCostUsd: 0.01, ...over },
+      attempts: [
+        {
+          edits: [{ path: "src/index.js", origin: "repair_agent" }],
+          gates: [gate("TARGET_REMOVED", "PASS"), gate("CANDIDATE_BUILD", "NOT_APPLICABLE")],
+        },
+      ],
+      modelCalls: [{ model: "gemini-x" }, { model: "gemini-x" }],
+      publication: { simulated: true },
+      ...rest,
+    }) as unknown as RunDetail;
+
+  it("never presents a simulated publication as a real PR", () => {
+    const s = runSummary(detail({}));
+    expect(s).toMatchObject({ tone: "good", model: "gemini-x" });
+    expect(s.headline).toContain("simulated");
+    expect(s.facts).toContainEqual(["Latest attempt gates", "1 of 1 passed"]);
+    expect(runSummary(detail({}, { publication: null })).headline).toContain("simulated");
+    expect(runSummary(detail({}, { publication: { simulated: false } })).headline).toContain("draft PR opened");
+  });
+
+  it("shows failures plainly and never guesses the model", () => {
+    const s = runSummary(detail({ state: "FAILED", reasonCode: "MODEL_UNAVAILABLE" }, { modelCalls: [] }));
+    expect(s).toMatchObject({ tone: "bad", model: "no completed model calls" });
+    expect(s.headline).toContain("MODEL_UNAVAILABLE");
+  });
 });
 
 describe("dashboard view logic", () => {

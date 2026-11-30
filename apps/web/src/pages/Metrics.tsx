@@ -32,9 +32,9 @@ export function Metrics() {
           {error.code}: {error.message}
         </p>
       )}
-      <dl className="proof">
+      <dl className="tiles">
         {rows.map(([label, value]) => (
-          <div key={label} className="proof-row wide">
+          <div key={label} className="tile">
             <dt>{label}</dt>
             <dd>{value}</dd>
           </div>

@@ -17,7 +17,7 @@ export function ModeBadges({ status }: { status: SystemStatus | null }) {
         {github ? "LIVE GITHUB" : "SANDBOX · SIMULATED"}
       </span>
       <span className={live ? "badge badge-live" : "badge badge-warn"}>
-        {live ? `LIVE ${modelLabel}${status.modelName ? ` · ${status.modelName}` : ""}` : "FIXTURE MODEL"}
+        {live ? `SERVER MODEL: ${modelLabel}${status.modelName ? ` · ${status.modelName}` : ""}` : "SERVER MODEL: FIXTURE (SCRIPTED)"}
       </span>
       <span className="badge">
         {status.activeRuns.length} active · {status.queuedRuns} queued

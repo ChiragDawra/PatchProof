@@ -71,6 +71,11 @@ const TriageCassetteSchema = z.union([
   z.object({ orderedAlerts: z.array(z.object({ externalAlertId: z.string(), decision: TriageDecisionSchema })) }),
 ]);
 
+/** Test data stored beside a fixture's repository: expected results, scripted answers and recordings. */
+export function isFixtureHarnessFile(path: string): boolean {
+  return path === "fixture.json" || path === "fixture-model.json" || path.startsWith("cassettes/");
+}
+
 export type FixtureDefinition = z.infer<typeof FixtureFileSchema> & { dir: string };
 
 export class FixtureCatalog {

@@ -32,6 +32,43 @@ export function gateMatrix(detail: RunDetail): GateMatrixData {
   return { columns: groups.map(([title]) => title), rows };
 }
 
+export type Tone = "good" | "bad" | "warn" | "active";
+
+/** Headline facts for one run, taken only from what that run recorded. */
+export function runSummary(detail: RunDetail) {
+  const { run, attempts, modelCalls, publication } = detail;
+  const gates = attempts.at(-1)?.gates ?? [];
+  const passed = gates.filter((g) => g.status === "PASS").length;
+  const counted = gates.filter((g) => g.status !== "NOT_APPLICABLE").length;
+  const models = [...new Set(modelCalls.map((c) => c.model))];
+  const repaired = attempts.at(-1)?.edits.some((e) => e.origin === "repair_agent") ?? false;
+
+  const [headline, tone]: [string, Tone] =
+    run.state === "SUCCEEDED"
+      ? [
+          `${repaired ? "Upgrade broke the code. The repair was" : "Upgrade"} independently verified; ${
+            publication?.simulated === false ? "draft PR opened." : "publication was simulated."
+          }`,
+          "good",
+        ]
+      : run.state === "FAILED" || run.state === "NEEDS_REVIEW"
+        ? [`Stopped safely: ${run.reasonCode ?? run.state}`, "bad"]
+        : isTerminalState(run.state)
+          ? [`${run.state}: ${run.reasonCode ?? "no reason recorded"}`, "warn"]
+          : [`In progress: ${run.state}`, "active"];
+
+  return {
+    headline,
+    tone,
+    model: models.join(", ") || "no completed model calls",
+    facts: [
+      ["Attempts", String(run.attemptCount)],
+      ["Latest attempt gates", counted ? `${passed} of ${counted} passed` : "none yet"],
+      ["Model spend (estimate)", `$${run.modelCostUsd.toFixed(4)}`],
+    ] as Array<readonly [string, string]>,
+  };
+}
+
 export const PIPELINE = [
   "QUEUED",
   "TRIAGING",

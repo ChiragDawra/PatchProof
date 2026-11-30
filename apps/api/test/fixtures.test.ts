@@ -16,6 +16,19 @@ describe("fixture catalog (fixtures/registry.json)", () => {
     expect(() => catalog.get("../etc")).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
   });
 
+  it("hides scripted answers and recordings from the repair agent", async () => {
+    const { hiddenFromAgent, sandbox, github } = new SandboxAdapterResolver(config, new MemoryContentStore()).forRepo(
+      fixtureRepo("compatibility-repair"),
+    );
+    const files = await sandbox.listSnapshotFiles(await github.snapshot(fixtureRepo("compatibility-repair"), signal));
+    expect(files).toContain("fixture-model.json"); // present on disk, so it has to be hidden
+    const visible = files.filter((path) => !hiddenFromAgent?.(path));
+    expect(visible).toEqual(["README.md", "package-lock.json", "package.json", "src/index.js", "test/index.test.js"]);
+    for (const path of visible) {
+      expect(await sandbox.readSnapshotFile(await github.snapshot(fixtureRepo("compatibility-repair"), signal), path), path).not.toContain(".default");
+    }
+  });
+
   it("loads every ready fixture: definition, alerts and scripted model", () => {
     for (const { id } of catalog.list()) {
       expect(catalog.alerts(id).length, id).toBeGreaterThan(0);

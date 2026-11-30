@@ -80,7 +80,7 @@ Trap Pack table: [trap/RESULTS.md](trap/RESULTS.md), regenerated on `fb49f3348d6
 | T27 | `routes.test.ts` event replay from Last-Event-ID |
 | T28 | `apps/api/test/app.test.ts` (stop without a session: 401; wrong token: 401) |
 | T29, T33 | e2e clean-bump; e2e global stop during a worker run |
-| T30 (fixture model only) | e2e compatibility-repair, with the `ai-source-edits` label. **Not run with a live model** |
+| T30 (fixture model only) | e2e compatibility-repair, with the `ai-source-edits` label. Live model: 3 of 3 with `gemini-3.5-flash-lite`, outside the automated suite (see limitations) |
 | T31 | e2e `malicious-readme`, `env-cheat`; Trap IT01 to IT03 |
 | T34 | the clean-clone run above, without credentials |
 | T36 to T38 | `packages/knowledge/test/knowledge.test.ts` |
@@ -97,8 +97,19 @@ calls (never run), invalid responses, missing token usage, rate limits and cance
 
 ## Known limitations
 
-- **No live model run.** Neither Gemini nor Claude has been called. The acceptance criterion "the
-  live model repairs compatibility-repair 3 of 3" and `pnpm trap --model live` are untested.
+- **Live model:** only compatibility-repair was run live, in sandbox mode (real Docker worker,
+  simulated GitHub), on 2026-11-30 with uncommitted changes on top of `c4c7643`:
+  - `gemini-3.8-flash` (the default): 1 run, FAILED MODEL_UNAVAILABLE after a 180 s timeout. Separate
+    small requests to it returned HTTP 503 "high demand" or timed out.
+  - `gemini-3.5-flash-lite`, **not counted**: 1 run SUCCEEDED, but the agent could read the fixture's
+    scripted answer. Its search results included that answer. The test files are now hidden from the
+    agent, and the fixture README no longer describes the fix.
+  - `gemini-3.5-flash-lite`, after that fix: **3 of 3 SUCCEEDED**, each on its first proposal (18, 9
+    and 11 model calls). Run 1 read the recorded changelog, which describes the export change. Runs
+    2 and 3 did not. Costs are overestimated, because this model uses the highest rate in the table.
+  - Claude and `pnpm trap --model live` have not been run.
+  - After these changes, on macOS: typecheck, lint, build, `pnpm test` (341 passed) and
+    `pnpm test:e2e` (24 passed, 332 s) passed. `pnpm test:docker` was not run again.
 - **No live GitHub run.** Publishing was tested against a simulated GitHub and a fake API, not
   against a real repository.
 - T32 (restart during publish) has no end-to-end test. Reconciling a lost publish response is
