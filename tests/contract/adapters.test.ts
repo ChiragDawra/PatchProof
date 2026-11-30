@@ -282,26 +282,21 @@ describe("CassetteKnowledgeAdapter", () => {
   });
 });
 
-describe("real adapters and policy fail closed until implemented", () => {
-  const ctx = makeContext();
-  const cases: Array<[string, () => unknown]> = [
-    [
-      "DockerSandboxAdapter.baseline",
-      () =>
-        new DockerSandboxAdapter({
-          workerImage: "x",
-          memoryMb: 1024,
-          cpus: 2,
-          pidsLimit: 256,
-          commandTimeoutSeconds: 120,
-          installScriptAllowlist: [],
-        }).baseline(ctx, signal),
-    ],
-    ["replayEvidence", () => replayEvidence({} as never, signal)],
-  ];
+describe("real adapters and policy fail closed when misconfigured or given bad input", () => {
+  it("an unconfigured Docker sandbox refuses to run a baseline", async () => {
+    const adapter = new DockerSandboxAdapter({
+      workerImage: "x",
+      memoryMb: 1024,
+      cpus: 2,
+      pidsLimit: 256,
+      commandTimeoutSeconds: 120,
+      installScriptAllowlist: [],
+    });
+    await expect(adapter.baseline(makeContext(), signal)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
+  });
 
-  it.each(cases)("%s throws NOT_IMPLEMENTED", async (_name, call) => {
-    await expect(Promise.resolve().then(call)).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
+  it("replay rejects an invalid evidence bundle", async () => {
+    await expect(replayEvidence({} as never, signal)).rejects.toMatchObject({ code: "INVALID_INPUT" });
   });
 
   it("unconfigured live adapters fail closed with CONFIG_INVALID", async () => {

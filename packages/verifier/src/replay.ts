@@ -5,6 +5,7 @@ import {
   throwIfAborted,
 } from "@patchproof/contracts";
 import type {
+  BaselineReport,
   EvidenceBundle,
   GateName,
   GateResult,
@@ -37,8 +38,8 @@ export interface ReplayOptions {
   readonly contentForEdit?: EditContentSource;
 }
 
-function recomputeBaselineDigest(bundle: EvidenceBundle): boolean {
-  const { evidenceDigest, ...rest } = bundle.baseline;
+function recomputeBaselineDigest(baseline: BaselineReport): boolean {
+  const { evidenceDigest, ...rest } = baseline;
   return sha256Hex(canonicalJson(rest)) === evidenceDigest;
 }
 
@@ -83,13 +84,18 @@ export async function replayEvidence(
     );
   }
   const bundle = parsed.data;
+  const { baseline, snapshot } = bundle;
+  if (!baseline || !snapshot) {
+    // Runs that ended before baselining (triage abstentions) produced nothing to re-verify.
+    throw new PatchProofError("INVALID_INPUT", "evidence bundle has no snapshot or baseline to replay");
+  }
   const gateDiffs: GateDiff[] = [];
-  let digestMatches = recomputeBaselineDigest(bundle);
+  let digestMatches = recomputeBaselineDigest(baseline);
 
   // Re-evaluate baseline deterministic stability gate from recorded TestRunResults.
-  if (bundle.baseline.tests.length > 0) {
-    const replayedStability = evaluateBaselineStability(bundle.baseline.tests);
-    recordDiff(gateDiffs, bundle.baseline.gates, replayedStability);
+  if (baseline.tests.length > 0) {
+    const replayedStability = evaluateBaselineStability(baseline.tests);
+    recordDiff(gateDiffs, baseline.gates, replayedStability);
   }
 
   for (const attempt of bundle.attempts) {
@@ -99,7 +105,7 @@ export async function replayEvidence(
     if (
       recomputedCandidateDigest !== candidate.digest ||
       report.candidateDigest !== candidate.digest ||
-      candidate.baseSha !== bundle.snapshot.baseSha ||
+      candidate.baseSha !== snapshot.baseSha ||
       report.baseSha !== candidate.baseSha
     ) {
       digestMatches = false;
@@ -116,7 +122,7 @@ export async function replayEvidence(
         snapshotFiles: options.snapshotFiles,
         candidate,
         contentForEdit: options.contentForEdit,
-        expectedBaseSha: bundle.snapshot.baseSha,
+        expectedBaseSha: snapshot.baseSha,
       });
       if (!recon.valid) digestMatches = false;
       recordDiff(gateDiffs, report.gates, recon.digestGate);
@@ -136,7 +142,7 @@ export async function replayEvidence(
       }
     }
 
-    const baseRun = bundle.baseline.tests[0];
+    const baseRun = baseline.tests[0];
     const candRun = report.tests[0];
     if (baseRun && candRun) {
       const replayedPreserved = evaluateTestSetPreserved(baseRun, candRun);
