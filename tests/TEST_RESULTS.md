@@ -29,7 +29,16 @@ Required by docs/TEST_PLAN.md "Test reporting". Never report an unexecuted test 
   directories, so symlinks and FIFOs end the run as ABSTAINED UNSUPPORTED_REPO. After the fix, on
   macOS: typecheck, lint, `pnpm test` (338 passed) and `pnpm test:docker` (5 passed, including the
   real-container attack) passed. The full e2e suite was not run on this change before its commit.
-  For the Linux result, see the checks on the pull request.
+  On Linux (GitHub Actions), CI then passed on that commit, `e079334`: `pnpm test:docker` (5
+  passed), `pnpm test:e2e` (24 passed) and `pnpm trap` (17 passed, 3 blocked).
+- macOS e2e runs after these fixes, both with the emulated `linux/amd64` worker image:
+  - **4 failed, 20 passed** (654 s), started on `c912033`. `broken-baseline` and
+    `protected-test-edit` ended FAILED TIMEOUT. `triage-backlog` (alert 2) and `vitest-profile`
+    ended FAILED; the log does not show their reason. Typecheck, unit tests and other Docker tests
+    ran at the same time, and source files were edited during the run, so it is not a clean result
+    for either commit. The likely cause is load against the suite's 20 s limit per worker command
+    (the app default is 120 s), but this was not proven.
+  - **24 passed** (404 s) on `e079334`, with no other checks running and no code changes.
 - Source: a clean `git clone` that followed the README quick start, then ran every command below.
 - Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0, Docker 29.8.2.
 - Mode: sandbox (simulated GitHub, recorded advisory data), scripted fixture model. No API keys.
@@ -105,4 +114,6 @@ calls (never run), invalid responses, missing token usage, rate limits and cance
   state and stop latency as evidence, not this count.
 - The clean-clone quick start took 30 s with warm pnpm and Docker caches on the development
   machine. Timing it on a teammate's clean machine (test level 6) is still to do.
+- `worker/Dockerfile` pins the `amd64` image, not the multi-platform index its comment describes.
+  On Apple Silicon, the worker runs under emulation, which is slower and may make timeouts more likely.
 - `pnpm db:prune` is not implemented and exits non-zero.
