@@ -1,0 +1,12 @@
+{
+  "name": "patchproof-fixture-install-script",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "es5-ext": "0.10.62"
+  }
+}

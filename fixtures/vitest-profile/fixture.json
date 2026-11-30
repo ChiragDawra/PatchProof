@@ -1,0 +1,29 @@
+{
+  "id": "vitest-profile",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Vitest test profile verification with lodash 4.17.20 to 4.17.21 (GHSA-35jh-r3h4-6jhm).",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-vitest-profile-1"
+  },
+  "testProfile": "vitest",
+  "editableRoots": [
+    "src"
+  ],
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1,
+    "labels": [
+      "security",
+      "patchproof"
+    ]
+  }
+}

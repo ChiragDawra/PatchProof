@@ -1,0 +1,29 @@
+{
+  "id": "broken-baseline",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "A baseline test fails; PatchProof abstains with BASELINE_FAILED.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-broken-baseline-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "BASELINE_FAILED",
+    "failedGates": [
+      "BASELINE_TESTS"
+    ]
+  }
+}

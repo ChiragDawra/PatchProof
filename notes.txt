@@ -1,0 +1,97 @@
+NOTES FOR CHIRAG (LEAD / MERGE REVIEW) — PARTH (parth/sandbox-verifier)
+======================================================================
+
+1. [ACTION REQUIRED ON MERGE] tests/contract/adapters.test.ts (LEFT UNTOUCHED)
+---------------------------------------------------------------------------
+Per Parth's instruction, `tests/contract/adapters.test.ts` was intentionally
+left untouched on `parth/sandbox-verifier`.
+Because `DockerSandboxAdapter` and `replayEvidence` are now implemented instead
+of throwing `NOT_IMPLEMENTED`, two existing placeholder assertions in
+`tests/contract/adapters.test.ts` fail as expected until updated on merge:
+  - `DockerSandboxAdapter.baseline throws NOT_IMPLEMENTED`
+    -> Now throws `PatchProofError("CONFIG_INVALID", "snapshotDir or fixturesDir must be configured")`
+    when instantiated without `snapshotDir` / `fixturesDir`.
+  - `replayEvidence throws NOT_IMPLEMENTED`
+    -> Now validates input with `EvidenceBundleSchema` and throws
+    `PatchProofError("INVALID_INPUT", ...)` on `{}`.
+Please update those two assertions in `tests/contract/adapters.test.ts` when
+merging `parth/sandbox-verifier` with `feat/chirag-control-plane` (just as
+`OctokitGitHubAdapter`, `LiveKnowledgeAdapter`, and `AnthropicRepairAgent`
+were updated in your and Shivraj's branches).
+
+2. ENVIRONMENT / NODE.JS VERSION & WINDOWS INSTALL NOTES
+--------------------------------------------------------
+- Node version conflict encountered: This PC initially had Node `v26.13.1`,
+  which conflicted with `.nvmrc` (`24.21.0`), `package.json` (`>=24.21.0 <25`),
+  and `.npmrc` (`engine-strict=true`).
+- Resolution: Installed and activated Node `v24.22.3` via `nvm`, activated
+  `pnpm@10.14.0` via Corepack, and added Docker Desktop's CLI bin directory
+  (`C:\Users\Parth\AppData\Local\Programs\DockerDesktop\resources\bin`) to PATH.
+- Native module note on Windows: `better-sqlite3@13.2.0`'s `node-gyp rebuild`
+  fails on machines without Visual Studio C++ Build Tools. Running
+  `pnpm install --frozen-lockfile --ignore-scripts` succeeded cleanly because
+  `better-sqlite3@13.2.0` ships prebuilt Windows x64 N-API binaries
+  (`prebuilds/win32-x64.node`) that load and execute on Node `v24.22.3`.
+
+3. COMPATIBILITY-REPAIR PACKAGE CHOICE (COORDINATE WITH SHIVRAJ / DEMO)
+-----------------------------------------------------------------------
+- Selected package: `nth-check` `1.0.2 -> 2.0.1`
+  - Advisory: `GHSA-rp65-9cf3-cjxr` / `CVE-2021-3803` (verified against OSV
+    and npm registry; recorded cassettes in `fixtures/compatibility-repair/cassettes/`).
+  - Why: No `1.x` fix exists (`2.0.1` is the lowest fixed version, `2.0.0` is
+    still affected); `1.0.2` exports `module.exports = nthCheck` while `2.0.1`
+    exports `exports.default = nthCheck`, causing a clean test failure repaired
+    by `require("nth-check").default`; tiny tarballs with zero install scripts.
+- All 21 fixtures in `fixtures/registry.json` are now marked `"status": "ready"`.
+- Worker image `patchproof-worker:local` runs Node `v24.21.0`, npm `11.19.0`,
+  UID/GID `10001:10001`.
+
+4. PRESERVED FILES & ZERO-CONFLICT BOUNDARIES
+---------------------------------------------
+- `main`, `packages/contracts/*`, `packages/policy/*`, `packages/agent/*`,
+  `packages/github/*`, `packages/knowledge/*`, `apps/*`, root `package.json`,
+  `pnpm-lock.yaml`, and `packages/sandbox/src/smoke-adapter.ts` were all left
+  completely untouched to avoid merge conflicts with `origin/feat/chirag-control-plane`
+  and `origin/feat/shivraj-github`.
+- `packages/sandbox/src/docker-adapter.ts` defines a structurally compatible
+  `SandboxContentStore` interface (`put`/`get`) locally so it aligns with
+  `ContentStore` on `feat/chirag-control-plane` without editing `packages/contracts`.
+- `packages/sandbox/src/workspace.ts` uses the exact `<SNAPSHOT_DIR>/<snapshotId>`
+  layout and `sha256(canonical_json([[path, sha256(content), executable], ...]))`
+  digest matching Shivraj's `packages/github/src/snapshot.ts`.
+
+5. CROSS-COMPONENT WIRING RECOMMENDED AFTER MERGE (CHIRAG'S FILES)
+------------------------------------------------------------------
+1. `apps/api/src/core/control-plane.ts` (`LiveAdapterResolver` & `SandboxAdapterResolver`):
+   - `DockerSandboxOptions` keeps the original 6 required fields unchanged, and
+     adds optional `snapshotDir`, `fixturesDir`, `contentStore`, `osvMode`, and
+     `knownSecrets`.
+   - Pass `snapshotDir: config.snapshotDir`, `contentStore`, and `knownSecrets`
+     into `new DockerSandboxAdapter(...)` so `prepareBump` stores bumped
+     `package.json` / `package-lock.json` bytes into the shared `ContentStore`
+     for `Orchestrator.checkPolicy` and `OctokitGitHubAdapter.publish`.
+   - For real fixture runs (`SandboxAdapterResolver` / `pnpm demo`), pass
+     `fixturesDir` and `osvMode: "cassette"` to `DockerSandboxAdapter`.
+2. `apps/api/src/routes/health.ts` (`GET /api/v1/ready`):
+   - Wire `launcher.checkWorkerReadiness(config.raw.WORKER_IMAGE)` (or
+     `adapter.checkReadiness()`) to populate `checks.worker` and `canVerify`.
+3. Root `package.json` & `.github/workflows/ci.yml`:
+   - Point `"replay"` script to `pnpm --filter @patchproof/verifier replay`.
+   - Enable `.github/workflows/ci.yml`'s `docker` job and run
+     `pnpm --filter @patchproof/sandbox test:docker`.
+
+6. VERIFICATION SUMMARY ON parth/sandbox-verifier
+-------------------------------------------------
+- `pnpm typecheck`: PASS (all 9 workspace packages + root)
+- `pnpm lint`: PASS (0 errors, 0 warnings)
+- `pnpm build`: PASS (typecheck + `@patchproof/web` Vite production build)
+- `pnpm worker:build`: PASS (`patchproof-worker:local` built, pinned Node `v24.21.0` & npm `11.19.0`, UID `10001`)
+- `pnpm test`: 89 passed, 2 failed — ONLY the 2 untouched `NOT_IMPLEMENTED`
+  placeholder assertions in `tests/contract/adapters.test.ts` (all 9 tests in
+  `packages/verifier/test/verifier.test.ts` and all 4 tests in
+  `packages/sandbox/test/sandbox.test.ts` passed).
+- `pnpm --filter @patchproof/sandbox test:docker`: PASS (4/4 real Docker
+  container integration tests: readiness + `--network none` T47, `clean-bump`
+  T11 + replay T51, `compatibility-repair` attempt 1 fail -> attempt 2 pass,
+  and `broken-baseline` T12 / `flaky-baseline` T13 / `install-script` T14 /
+  `worker-timeout` T20).

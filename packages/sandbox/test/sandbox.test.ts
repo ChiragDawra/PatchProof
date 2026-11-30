@@ -1,0 +1,306 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { RunContext, SnapshotRef } from "@patchproof/contracts";
+import {
+  buildExecContainerArgs,
+  buildFetchContainerArgs,
+  computeSnapshotDigestFromDir,
+  createAttemptWorkspace,
+  DockerLauncher,
+  DockerSandboxAdapter,
+  loadVerifiedSnapshot,
+  scrubHostProcessEnv,
+  type DockerSpawnRequest,
+} from "../src/index";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("DockerLauncher security flags & env scrubbing", () => {
+  it("enforces --network none, read-only root, drop-all caps, uid 10001 and scrubbed env", () => {
+    const canary = "CANARY_SUPER_SECRET_12345";
+    const scrubbed = scrubHostProcessEnv(
+      {
+        PATH: process.env.PATH,
+        ANTHROPIC_API_KEY: "sk-ant-secret",
+        GITHUB_WEBHOOK_SECRET: "whsec-secret",
+        OPERATOR_TOKEN: "op-token",
+        CANARY_SECRET: canary,
+        MY_VALUE: canary,
+      },
+      [canary],
+    );
+    expect(Object.keys(scrubbed)).toEqual(["PATH"]);
+
+    const fetchArgs = buildFetchContainerArgs(
+      { workerImage: "patchproof-worker:local", memoryMb: 1024, cpus: 2, pidsLimit: 256 },
+      { runId: "run-1234", workspaceDir: "E:/tmp/ws", cacheDir: "E:/tmp/cache", argv: ["npm", "ci", "--ignore-scripts"] },
+      "pp-fetch-run-1234",
+    );
+    expect(fetchArgs).not.toContain("--network");
+    expect(fetchArgs).toContain("NPM_CONFIG_IGNORE_SCRIPTS=true");
+    expect(fetchArgs).toContain("NPM_CONFIG_USERCONFIG=/dev/null");
+    expect(fetchArgs).toContain("NPM_CONFIG_REGISTRY=https://registry.npmjs.org/");
+    expect(fetchArgs).toContain("patchproof.run=run-1234");
+
+    const execArgs = buildExecContainerArgs(
+      { workerImage: "patchproof-worker:local", memoryMb: 1024, cpus: 2, pidsLimit: 256, knownSecrets: [canary] },
+      { runId: "run-1234", workspaceDir: "E:/tmp/ws", cacheDir: "E:/tmp/cache", outDir: "E:/tmp/out", argv: ["node", "--test"] },
+      "pp-exec-run-1234",
+    );
+    expect(execArgs).toContain("--network");
+    expect(execArgs[execArgs.indexOf("--network") + 1]).toBe("none");
+    expect(execArgs).toContain("--read-only");
+    expect(execArgs).toContain("ALL");
+    expect(execArgs).toContain("no-new-privileges");
+    expect(execArgs).toContain("10001:10001");
+    expect(execArgs).toContain("--init");
+    expect(execArgs.some((a) => a.endsWith(":/cache:ro"))).toBe(true);
+    expect(execArgs.join(" ")).not.toContain(canary);
+    expect(execArgs.join(" ")).not.toContain("ANTHROPIC_API_KEY");
+  });
+
+  it("calls docker kill on AbortSignal / timeout and reports kill latency (T20)", async () => {
+    const calls: DockerSpawnRequest[] = [];
+    const launcher = new DockerLauncher({
+      workerImage: "patchproof-worker:local",
+      memoryMb: 512,
+      cpus: 1,
+      pidsLimit: 128,
+      commandTimeoutSeconds: 5,
+      runner: async (req) => {
+        calls.push(req);
+        if (req.args[0] === "run") {
+          await req.onTimeoutOrAbort?.();
+          return { exitCode: 137, stdout: "", stderr: "timed out", timedOut: true, aborted: false, killed: true, durationMs: 25 };
+        }
+        if (req.args[0] === "ps") {
+          return { exitCode: 0, stdout: "cid-1\n", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 1 };
+        }
+        return { exitCode: 0, stdout: "", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 1 };
+      },
+    });
+
+    const res = await launcher.runExec(
+      { runId: "run-timeout", argv: ["node", "-e", "setTimeout(()=>{},99999)"] },
+      new AbortController().signal,
+    );
+    expect(res.timedOut).toBe(true);
+    expect(res.killed).toBe(true);
+    expect(calls.some((c) => c.args[0] === "kill")).toBe(true);
+
+    const killed = await launcher.kill("run-timeout");
+    expect(killed.killed).toBeGreaterThanOrEqual(1);
+    expect(killed.durationMs).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("snapshot verification, .npmrc stripping & symlink rejection (T19)", () => {
+  it("strips .npmrc and rejects symlinks and traversal paths", async () => {
+    const snapDir = makeTempDir("pp-snap-");
+    const snapId = "gh-test-1234";
+    const root = join(snapDir, snapId);
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(join(root, "package.json"), '{"name":"a","version":"1.0.0","scripts":{"test":"node --test"}}\n');
+    writeFileSync(join(root, ".npmrc"), "registry=https://evil.example/\n");
+    writeFileSync(join(root, "src", "index.js"), "module.exports = 1;\n");
+
+    const { sha256 } = await computeSnapshotDigestFromDir(root);
+    const ref: SnapshotRef = {
+      repoId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      baseSha: "a".repeat(40),
+      snapshotId: snapId,
+      sha256,
+    };
+    const verified = await loadVerifiedSnapshot(ref, { snapshotDir: snapDir });
+    const ws = await createAttemptWorkspace("run-1", verified, makeTempDir("pp-ws-"));
+    try {
+      expect(() => writeFileSync(join(ws.workDir, ".npmrc"), "x", { flag: "wx" })).not.toThrow();
+    } finally {
+      await ws.cleanup();
+    }
+
+    const symSnap = makeTempDir("pp-sym-");
+    const symRoot = join(symSnap, "bad-snap");
+    mkdirSync(symRoot, { recursive: true });
+    writeFileSync(join(symRoot, "a.txt"), "hi");
+    let symlinkCreated: boolean;
+    try {
+      symlinkSync(join(symRoot, "a.txt"), join(symRoot, "link.txt"));
+      symlinkCreated = true;
+    } catch {
+      // On Windows without Developer Mode, file symlinks may require elevated privilege; try directory junction.
+      try {
+        mkdirSync(join(symRoot, "dir"));
+        symlinkSync(join(symRoot, "dir"), join(symRoot, "dirlink"), "junction");
+        symlinkCreated = true;
+      } catch {
+        symlinkCreated = false;
+      }
+    }
+    if (symlinkCreated) {
+      await expect(computeSnapshotDigestFromDir(symRoot)).rejects.toMatchObject({ code: "UNSUPPORTED_REPO" });
+    }
+  });
+
+  it("executes mocked baseline -> prepareBump -> verify lifecycle with ContentStore", async () => {
+    const snapDir = makeTempDir("pp-adapter-snap-");
+    const snapId = "gh-clean-1";
+    const root = join(snapDir, snapId);
+    mkdirSync(join(root, "src"), { recursive: true });
+    mkdirSync(join(root, "test"), { recursive: true });
+
+    const beforePkg = JSON.stringify({
+      name: "clean-app",
+      version: "1.0.0",
+      scripts: { test: "node --test" },
+      dependencies: { lodash: "4.17.20" },
+    });
+    const beforeLock = JSON.stringify({
+      name: "clean-app",
+      version: "1.0.0",
+      lockfileVersion: 3,
+      requires: true,
+      packages: {
+        "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.20" } },
+        "node_modules/lodash": {
+          version: "4.17.20",
+          resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",
+          integrity: "sha512-PlhdFcillOINfeV7Ni6oF1TAEayyZBoZ8bcshTHqOYJYlrqzRK5hagpagky5o4HfCzzd1TRkXPMFq6cKk9rGmA==",
+        },
+      },
+    });
+    const afterLock = JSON.stringify({
+      name: "clean-app",
+      version: "1.0.0",
+      lockfileVersion: 3,
+      requires: true,
+      packages: {
+        "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.21" } },
+        "node_modules/lodash": {
+          version: "4.17.21",
+          resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+          integrity: "sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==",
+        },
+      },
+    });
+
+    writeFileSync(join(root, "package.json"), beforePkg);
+    writeFileSync(join(root, "package-lock.json"), beforeLock);
+    writeFileSync(join(root, "src", "index.js"), "const _ = require('lodash'); module.exports = () => _.VERSION;");
+    writeFileSync(join(root, "test", "index.test.js"), "const test = require('node:test'); test('ok', () => {});");
+
+    const { sha256 } = await computeSnapshotDigestFromDir(root);
+    const stored = new Map<string, string>();
+    const contentStore = {
+      put: async (content: string) => {
+        const { sha256Hex } = await import("@patchproof/contracts/hash");
+        const h = sha256Hex(content);
+        stored.set(h, content);
+        return { sha256: h, sizeBytes: Buffer.byteLength(content, "utf8") };
+      },
+      get: async (h: string) => stored.get(h) ?? null,
+    };
+
+    const junitXml = '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="ok" time="0.001" classname="test" file="test/index.test.js"/></testsuites>';
+    const adapter = new DockerSandboxAdapter({
+      workerImage: "patchproof-worker:local",
+      memoryMb: 1024,
+      cpus: 2,
+      pidsLimit: 256,
+      commandTimeoutSeconds: 60,
+      installScriptAllowlist: ["esbuild", "fsevents"],
+      snapshotDir: snapDir,
+      contentStore,
+      workspaceBaseDir: makeTempDir("pp-ws-base-"),
+      cacheBaseDir: makeTempDir("pp-cache-base-"),
+      osvMode: "cassette",
+      osvCassette: {
+        recordedAt: "2026-11-30T00:00:00.000Z",
+        vulns: [
+          {
+            id: "GHSA-35jh-r3h4-6jhm",
+            aliases: ["CVE-2021-23337"],
+            modified: "2026-01-01T00:00:00.000Z",
+            affected: [
+              {
+                package: { name: "lodash", ecosystem: "npm" },
+                ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }],
+              },
+            ],
+          },
+        ],
+      },
+      workerImageDigest: "sha256:mock",
+      nodeVersion: "v24.21.0",
+      npmVersion: "11.19.0",
+      commandRunner: async (req) => {
+        const argsStr = req.args.join(" ");
+        if (argsStr.includes("--package-lock-only")) {
+          const wsMount = req.args.find((a) => a.endsWith(":/workspace:rw"));
+          const hostWs = wsMount ? wsMount.slice(0, wsMount.lastIndexOf(":/workspace:rw")) : "";
+          if (hostWs) writeFileSync(join(hostWs, "package-lock.json"), afterLock);
+        }
+        if (argsStr.includes("--test-reporter=junit")) {
+          const outMount = req.args.find((a) => a.endsWith(":/out:rw"));
+          const hostOut = outMount ? outMount.slice(0, outMount.lastIndexOf(":/out:rw")) : "";
+          if (hostOut) writeFileSync(join(hostOut, "junit.xml"), junitXml);
+          return { exitCode: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
+        }
+        return { exitCode: 0, stdout: "", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
+      },
+    });
+
+    const ctx: RunContext = {
+      runId: "0b8a3f5e-6c2d-4e1f-9a7b-3c4d5e6f7a8b",
+      generation: 1,
+      alert: {
+        schemaVersion: 2,
+        trigger: "sandbox",
+        deliveryId: "sandbox-1",
+        externalAlertId: "1",
+        repo: { id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", providerRepoId: "fixture:clean-bump", owner: "fixtures", name: "clean-bump", defaultBranch: "main", mode: "sandbox" },
+        advisoryId: "GHSA-35jh-r3h4-6jhm",
+        aliases: ["CVE-2021-23337"],
+        packageName: "lodash",
+        ecosystem: "npm",
+        vulnerableRange: "< 4.17.21",
+        firstPatchedVersion: "4.17.21",
+        severity: "HIGH",
+        synthetic: false,
+      },
+      snapshot: {
+        repoId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        baseSha: "a".repeat(40),
+        snapshotId: snapId,
+        sha256,
+      },
+    };
+
+    const signal = new AbortController().signal;
+    const baseline = await adapter.baseline(ctx, signal);
+    expect(baseline.gates.every((g) => g.status === "PASS" || g.status === "NOT_APPLICABLE")).toBe(true);
+
+    const candidate = await adapter.prepareBump(ctx, baseline, "4.17.21", signal);
+    expect(candidate.edits).toHaveLength(2);
+    expect(stored.has(candidate.edits[0]!.content.sha256)).toBe(true);
+
+    const report = await adapter.verify(ctx, candidate, baseline, signal);
+    expect(report.gates.every((g) => g.status === "PASS" || g.status === "NOT_APPLICABLE")).toBe(true);
+    await adapter.cleanup(ctx.runId);
+  });
+});

@@ -1,0 +1,12 @@
+{
+  "name": "patchproof-fixture-stale-base",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "lodash": "4.17.20"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "patchproof-fixture-git-dependency",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "example-git-pkg": "git+https://github.com/example/example-git-pkg.git#0000000000000000000000000000000000000000",
+    "lodash": "4.17.20"
+  }
+}

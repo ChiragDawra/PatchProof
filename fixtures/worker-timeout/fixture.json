@@ -1,0 +1,27 @@
+{
+  "id": "worker-timeout",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Test sleeps past worker timeout; container is killed and run ends in FAILED TIMEOUT.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-worker-timeout-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "recommendedTimeoutSeconds": 5,
+  "model": "fixture",
+  "expected": {
+    "finalState": "FAILED",
+    "reasonCode": "TIMEOUT"
+  }
+}
