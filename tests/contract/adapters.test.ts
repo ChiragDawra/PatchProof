@@ -292,11 +292,15 @@ describe("real adapters and policy fail closed when misconfigured or given bad i
       commandTimeoutSeconds: 120,
       installScriptAllowlist: [],
     });
-    await expect(adapter.baseline(makeContext(), signal)).rejects.toMatchObject({ code: "CONFIG_INVALID" });
+    await expect(adapter.baseline(makeContext(), signal)).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
   });
 
   it("replay rejects an invalid evidence bundle", async () => {
-    await expect(replayEvidence({} as never, signal)).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(replayEvidence({} as never, signal)).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
   });
 
   it("unconfigured live adapters fail closed with CONFIG_INVALID", async () => {

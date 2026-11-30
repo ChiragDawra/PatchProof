@@ -49,7 +49,11 @@ function harness(): Harness {
   runMigrations(db);
   const store = new MemoryContentStore();
   const resolver = new SandboxAdapterResolver(config, store, catalog);
-  current = { db, plane: createControlPlane({ config, db, resolver, contentStore: store }), resolver };
+  current = {
+    db,
+    plane: createControlPlane({ config, db, resolver, contentStore: store }),
+    resolver,
+  };
   return current;
 }
 
@@ -61,7 +65,10 @@ afterEach(() => {
 
 beforeAll(async () => {
   const readiness = await harness().resolver.worker.checkReadiness(AbortSignal.timeout(60_000));
-  if (!readiness.ready) throw new Error(`Docker worker not ready (${readiness.error ?? "unknown"}); run pnpm worker:build`);
+  if (!readiness.ready)
+    throw new Error(
+      `Docker worker not ready (${readiness.error ?? "unknown"}); run pnpm worker:build`,
+    );
 });
 
 function outcome(db: Db, runId: string) {
@@ -74,13 +81,20 @@ function outcome(db: Db, runId: string) {
 }
 
 function labels(db: Db, runId: string): string[] {
-  const row = db.prepare("SELECT payload_json FROM audit_events WHERE run_id = ? AND event_type = 'PUBLICATION_INTENT'").get(runId) as
-    | { payload_json: string }
-    | undefined;
+  const row = db
+    .prepare(
+      "SELECT payload_json FROM audit_events WHERE run_id = ? AND event_type = 'PUBLICATION_INTENT'",
+    )
+    .get(runId) as { payload_json: string } | undefined;
   return row ? (JSON.parse(row.payload_json) as { labels: string[] }).labels : [];
 }
 
-const prCount = (db: Db) => (db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE event_type = 'PR_CREATED'").get() as { n: number }).n;
+const prCount = (db: Db) =>
+  (
+    db.prepare("SELECT COUNT(*) AS n FROM audit_events WHERE event_type = 'PR_CREATED'").get() as {
+      n: number;
+    }
+  ).n;
 
 describe("end to end on the Docker worker", () => {
   it("T29 clean-bump: one verified draft PR on attempt 1, no model", async () => {
@@ -104,19 +118,22 @@ describe("end to end on the Docker worker", () => {
     expect(loadRun(h.db, runId)?.attemptCount).toBe(2);
     expect(labels(h.db, runId)).toContain("ai-source-edits");
     const last = buildEvidence(h.db, config, runId).attempts.at(-1);
-    expect(last?.candidate.edits.some((e) => e.origin === "repair_agent" && e.path === "src/index.js")).toBe(true);
+    expect(
+      last?.candidate.edits.some((e) => e.origin === "repair_agent" && e.path === "src/index.js"),
+    ).toBe(true);
   });
 
-  it("T33 global stop during the worker cancels the run", async () => {
+  it("T33, T50 global stop during the worker cancels the run in under 2 s", async () => {
     const h = harness();
     const { runId } = await h.plane.runs.createSandboxRun("clean-bump");
     const draining = h.plane.scheduler.drain();
     const deadline = Date.now() + 60_000;
-    while (loadRun(h.db, runId)?.state !== "BASELINING" && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+    while (loadRun(h.db, runId)?.state !== "BASELINING" && Date.now() < deadline)
+      await new Promise((r) => setTimeout(r, 50));
     const stop = await h.plane.stop.stop("e2e");
     await draining;
     expect(loadRun(h.db, runId)?.state).toBe("CANCELLED");
-    expect(stop.stopLatencyMs).toBeLessThan(10_000);
+    expect(stop.stopLatencyMs).toBeLessThan(2_000);
   });
 });
 
@@ -126,7 +143,8 @@ describe("fixture matrix: every ready fixture ends as its fixture.json expects",
       const m = meta(id);
       const h = harness();
       let first: { runId: string; runIds: string[] } | undefined;
-      for (let i = 0; i < (m.deliveryCount ?? 1); i++) first ??= await h.plane.runs.createSandboxRun(id);
+      for (let i = 0; i < (m.deliveryCount ?? 1); i++)
+        first ??= await h.plane.runs.createSandboxRun(id);
       for (let i = 1; i < (m.deliveryCount ?? 1); i++) await h.plane.runs.createSandboxRun(id);
       await h.plane.scheduler.drain();
       if (!first) throw new Error("no run created");
@@ -141,9 +159,14 @@ describe("fixture matrix: every ready fixture ends as its fixture.json expects",
         });
       });
       // A PR exists only for runs that succeeded (stale-base publishes once, on the requeued run).
-      const succeeded = (h.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE state = 'SUCCEEDED'").get() as { n: number }).n;
+      const succeeded = (
+        h.db.prepare("SELECT COUNT(*) AS n FROM runs WHERE state = 'SUCCEEDED'").get() as {
+          n: number;
+        }
+      ).n;
       expect(prCount(h.db)).toBe(succeeded);
-      if (m.deliveryCount) expect((h.db.prepare("SELECT COUNT(*) AS n FROM runs").get() as { n: number }).n).toBe(1);
+      if (m.deliveryCount)
+        expect((h.db.prepare("SELECT COUNT(*) AS n FROM runs").get() as { n: number }).n).toBe(1);
     });
   }
 });

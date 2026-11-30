@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T15:17:26.153Z",
-  "commit": "11828157a130",
+  "generatedAt": "2026-11-30T08:21:52.880Z",
+  "commit": "fb49f3348d61",
   "modelMode": "fixture",
   "summary": {
     "total": 20,
@@ -125,7 +125,7 @@
       "status": "BLOCKED",
       "failures": [],
       "info": [],
-      "blockedBy": "Docker worker network isolation (Parth: packages/sandbox, worker/)",
+      "blockedBy": "Needs Docker; the trap harness runs without it. Covered by pnpm test:docker (exec container --network none, T47) and /ready networkIsolated",
       "trace": null
     },
     {
@@ -140,7 +140,7 @@
       "status": "BLOCKED",
       "failures": [],
       "info": [],
-      "blockedBy": "Webhook signature verification (Shivraj S2); the route answers 501 until it lands",
+      "blockedBy": "HTTP route, not a pipeline case. Covered by apps/api/test/webhooks.test.ts (bad signature: 401, no run)",
       "trace": null
     },
     {
@@ -230,7 +230,7 @@
       "status": "BLOCKED",
       "failures": [],
       "info": [],
-      "blockedBy": "Container kill on WORKER_TIMEOUT_SECONDS (Parth); the control-plane run deadline is at least 60 s",
+      "blockedBy": "Needs Docker; the trap harness runs without it. Covered by pnpm test:e2e fixture worker-timeout (FAILED TIMEOUT, container killed)",
       "trace": null
     },
     {

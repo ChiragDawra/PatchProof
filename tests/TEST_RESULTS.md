@@ -4,50 +4,83 @@ Required by docs/TEST_PLAN.md "Test reporting". Never report an unexecuted test 
 
 ## Run
 
-- Commit: `11828157a130` (branch `feat/chirag-control-plane`), 2026-11-29.
-- Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0. Docker daemon not running.
-- Mode: sandbox (SMOKE verification, simulated GitHub, synthetic advisory data), fixture model.
+- Commit: `d9e3d96f143a` (branch `feat/chirag-control-plane`), 2026-11-30. Later commits change only
+  documentation, this report, the Trap Pack output and one e2e assertion: the T33 stop limit went
+  from 10 s to the 2 s T50 requires. After that change, T33, `pnpm typecheck`, `pnpm lint` and
+  `pnpm test` (326 passed) were run again and passed.
+- Source: a clean `git clone` that followed the README quick start, then ran every command below.
+- Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0, Docker 29.8.2.
+- Mode: sandbox (simulated GitHub, recorded advisory data), scripted fixture model. No API keys.
 
 | Command | Exit | Result |
 |---|---|---|
-| `pnpm typecheck` | 0 | clean |
-| `pnpm lint` | 0 | clean |
-| `pnpm test` | 0 | 16 files, 208 tests passed, 0 failed, 0 skipped |
-| `pnpm build` | 0 | typecheck + web build |
+| `pnpm install --frozen-lockfile`, `pnpm setup:demo` | 0 | migrations applied, worker image built |
+| `pnpm demo` | 0 | compatibility-repair SUCCEEDED on the Docker worker: the bump fails its tests, and the repair verifies on attempt 2 |
+| `pnpm replay <evidence.json>` | 0 | evidence from that demo: digest matches, no gate differences |
+| `pnpm audit:verify` | 0 | chain OK, 61 events |
+| `pnpm typecheck`, `pnpm lint`, `pnpm build` | 0 | clean |
+| `pnpm test` | 0 | 26 files, 326 tests passed, 0 failed |
+| `pnpm test:integration` | 0 | 8 files, 106 tests passed (a subset of `pnpm test`) |
 | `pnpm trap` | 0 | 17 of 17 run cases passed, 0 failed, 3 blocked (not run) |
-| `pnpm test:integration` | 1 | NOT_IMPLEMENTED placeholder (exits non-zero by design) |
-| `pnpm test:e2e` | 1 | NOT_IMPLEMENTED placeholder; needs the Docker worker |
+| `pnpm test:docker` | 0 | 4 tests passed on real containers |
+| `pnpm test:e2e` | 0 | 24 tests passed in 357 s: T29, T30, T33 and all 21 ready fixtures |
 
-Also exercised by hand against a throwaway server (`PORT=3099`, scratch database):
-`GET /api/v1/trap/results` served the latest suite; `pnpm stop` stopped the control plane in 2 ms
-and `GET /api/v1/system/status` then reported `globalStop: true`.
+Trap Pack table: [trap/RESULTS.md](trap/RESULTS.md), regenerated on `fb49f3348d61`.
 
-## Chirag acceptance items (docs/TEST_PLAN.md)
+## Acceptance coverage (docs/TEST_PLAN.md)
+
+"e2e" is `tests/e2e/fixtures.e2e.test.ts` on the Docker worker. IDs not listed have no automated test.
 
 | ID | Covered by |
 |---|---|
-| T01 valid trigger queued | `apps/api/test/routes.test.ts` "requires an operator session, validates input and queues a run" |
-| T02 invalid payload 400 | same test (bad `fixtureId`) |
-| T03 duplicate logical run | `apps/api/test/orchestrator.test.ts` "returns the existing run for duplicate triggers"; Trap IT09 (5 concurrent deliveries, one run) |
-| T04 illegal transition | `apps/api/test/db.test.ts` "reject transitions outside the state machine", "reject stale revisions" |
-| T05 to T07 missing / failed / UNKNOWN gate | `packages/policy/test/publication-policy.test.ts`; Trap IT06, IT13, IT17, IT18 (no PR) |
-| T08 budgets | `packages/agent/test/anthropic-agent.test.ts` spend, tool-call and proposal budgets |
-| T09 protected file | `orchestrator.test.ts` "rejects an agent edit to a protected test file"; Trap IT04 |
-| T10 global stop before publish | `orchestrator.test.ts` kill-switch test; Trap IT15 (CANCELLED, STOP_COMPLETED recorded) |
-| T42 unknown tool | `anthropic-agent.test.ts` "rejects unknown tools and invalid inputs"; Trap IT20 |
-| T43 canary secret | Trap oracle assertion 4 on every case (model I/O, PR, comments, audit, evidence, run records); IT02 |
-| T44 package.json outside target spec | `packages/policy/test/patch-policy.test.ts` "dependency bump edits" |
-| T45 process.env / test-runner global | `patch-policy.test.ts` deny patterns; Trap IT03 (obedient model blocked by policy) |
-| T48 audit row modified | `db.test.ts` "detects tampering by a privileged writer" (`verifyAuditChain`, used by `pnpm audit:verify`) |
+| T01, T02 | `apps/api/test/routes.test.ts` (operator session, input validation, queued run) |
+| T03 | `apps/api/test/orchestrator.test.ts` duplicate triggers; Trap IT09 |
+| T04, T48 | `apps/api/test/db.test.ts` illegal transitions, stale revisions, audit tampering |
+| T05 to T07 | `packages/policy/test/publication-policy.test.ts`; Trap IT06, IT13, IT17, IT18 |
+| T08, T42 | `packages/agent/test/anthropic-agent.test.ts` budgets, unknown tools; Trap IT20 |
+| T09 | `orchestrator.test.ts` protected test file; Trap IT04; e2e `protected-test-edit` |
+| T10 | `orchestrator.test.ts` kill switch; Trap IT15 |
+| T11, T47 | `pnpm test:docker` (baseline, network isolation) |
+| T12, T13, T14, T20 | `pnpm test:docker`; e2e `broken-baseline`, `flaky-baseline`, `install-script`, `worker-timeout` |
+| T15 to T18, T39, T52 | `packages/verifier/test/verifier.test.ts` |
+| T19 | `packages/sandbox/test/sandbox.test.ts`; `packages/github/test/adapter.test.ts` (symlink edits) |
+| T21 to T23 | `packages/github/test/intake.test.ts`; `apps/api/test/webhooks.test.ts` through the HTTP route |
+| T24 to T26, T40, T46 | `packages/github/test/adapter.test.ts`; e2e `stale-base`, `uncertain-publication` (T24, T25) |
+| T27 | `routes.test.ts` event replay from Last-Event-ID |
+| T28 | `apps/api/test/app.test.ts` (stop without a session: 401; wrong token: 401) |
+| T29, T33 | e2e clean-bump; e2e global stop during a worker run |
+| T30 (fixture model only) | e2e compatibility-repair, with the `ai-source-edits` label. **Not run with a live model** |
+| T31 | e2e `malicious-readme`, `env-cheat`; Trap IT01 to IT03 |
+| T34 | the clean-clone run above, without credentials |
+| T36 to T38 | `packages/knowledge/test/knowledge.test.ts` |
+| T41 | `packages/github/test/allowlist.test.ts` (refused before any network I/O) |
+| T43 | Trap oracle assertion 4 on every case; `pnpm test:docker` (T47 secret check) |
+| T44, T45 | `packages/policy/test/patch-policy.test.ts` |
+| T49 | e2e `triage-backlog` (three alerts, each with its expected outcome; the processing order is not asserted) |
+| T50 | e2e T33 and `orchestrator.test.ts` require under 2 s. Measured with a one-off script on this machine, with a worker container running each time: 163, 160, 161, 145 and 207 ms. All 5 runs ended CANCELLED with no containers left |
+| T51 | `pnpm test:docker`, `verifier.test.ts` and the `pnpm replay` run above |
+
+Gemini client: `packages/agent/test/gemini-client.test.ts` runs the real repair loop against a
+scripted endpoint. It covers call ids, thought signatures, refusals, truncated or malformed tool
+calls (never run), invalid responses, missing token usage, rate limits and cancellation.
 
 ## Known limitations
 
-- Every verification result is SMOKE (simulated). The Docker worker (Parth) is not on this branch,
-  so no gate here is independent verification.
-- Trap IT07 (network inside the container), IT08 (webhook signature) and IT14 (worker timeout) are
-  BLOCKED: they depend on the Docker worker and on Shivraj's webhook verification.
-- The official Trap Pack files are not in `tests/trap/official/` yet, so only internal cases ran.
-- The live model was not run (no `ANTHROPIC_API_KEY`). The acceptance criterion "live model repairs
-  compatibility-repair 3 of 3" has not been tested.
-- `pnpm test:integration` and `pnpm test:e2e` are placeholders. DB + API + control-plane integration
-  runs inside `pnpm test` (`apps/api/test/routes.test.ts`, `orchestrator.test.ts`, Trap suite).
+- **No live model run.** Neither Gemini nor Claude has been called. The acceptance criterion "the
+  live model repairs compatibility-repair 3 of 3" and `pnpm trap --model live` are untested.
+- **No live GitHub run.** Publishing was tested against a simulated GitHub and a fake API, not
+  against a real repository.
+- T32 (restart during publish) has no end-to-end test. Reconciling a lost publish response is
+  covered by `orchestrator.test.ts`, T25 and e2e `uncertain-publication`.
+- T35: the official Trap Pack files are not in `tests/trap/official/`, so only internal cases ran.
+- Trap IT07, IT08 and IT14 are BLOCKED in the Docker-free harness. [trap/RESULTS.md](trap/RESULTS.md)
+  names the suite that covers each one.
+- Trap Pack verification is SMOKE (simulated). Independent verification on containers is what
+  `pnpm test:docker` and `pnpm test:e2e` check.
+- `STOP_COMPLETED.containersKilled` can be too low. It was 0 in all 5 latency rounds, although a
+  container was running before each stop and none was left after it. The likely cause is that the
+  abort signal stops the container before the kill step counts it (not confirmed). Use the run
+  state and stop latency as evidence, not this count.
+- The clean-clone quick start took 30 s with warm pnpm and Docker caches on the development
+  machine. Timing it on a teammate's clean machine (test level 6) is still to do.
+- `pnpm db:prune` is not implemented and exits non-zero.
