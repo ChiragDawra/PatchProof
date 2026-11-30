@@ -7,7 +7,10 @@ Required by docs/TEST_PLAN.md "Test reporting". Never report an unexecuted test 
 - Commit: `d9e3d96f143a` (branch `feat/chirag-control-plane`), 2026-11-30. Later commits change only
   documentation, this report, the Trap Pack output and one e2e assertion: the T33 stop limit went
   from 10 s to the 2 s T50 requires. After that change, T33, `pnpm typecheck`, `pnpm lint` and
-  `pnpm test` (326 passed) were run again and passed.
+  `pnpm test` (326 passed) were run again and passed. A second
+  code change makes `pnpm demo` exit 1 instead of printing an earlier run as if it were new. It was
+  checked by hand in the clone: the same database exits 1, and two new databases each ran a new
+  repair (SUCCEEDED, 2 attempts). Typecheck, lint and `pnpm test` passed again after it.
 - Source: a clean `git clone` that followed the README quick start, then ran every command below.
 - Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0, Docker 29.8.2.
 - Mode: sandbox (simulated GitHub, recorded advisory data), scripted fixture model. No API keys.

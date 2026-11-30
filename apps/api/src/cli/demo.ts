@@ -27,9 +27,16 @@ async function main(): Promise<number> {
       }
     }
 
+    const { runIds, duplicate } = await plane.runs.createSandboxRun(fixtureId);
+    if (duplicate) {
+      // Never print an earlier run under the current model's name: it may have used another model.
+      throw new Error(
+        `${fixtureId} already ran on this database (run ${runIds[0]}), so nothing ran now. ` +
+          "For a new run, set DATABASE_PATH to a new file, then run pnpm db:migrate and pnpm demo",
+      );
+    }
     const model = config.modelProvider === "fixture" ? "fixture (scripted)" : `${config.modelProvider} ${config.modelName}`;
     console.log(`fixture ${fixtureId} · model ${model}`);
-    const { runIds } = await plane.runs.createSandboxRun(fixtureId);
     await plane.scheduler.drain();
 
     let failed = false;

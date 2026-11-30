@@ -44,7 +44,13 @@ its npm packages, so it needs registry access; install, build and tests then run
 containers without network access.
 
 `pnpm demo <fixture-id>` runs any ready fixture from `fixtures/registry.json` and
-prints the `pnpm replay <evidence.json>` command that re-checks its evidence.
+prints the `pnpm replay <evidence.json>` command that re-checks its evidence. A fixture
+runs once per database. To run it again (for example with a live model), use a new one:
+
+```bash
+export DATABASE_PATH=./data/demo-2.sqlite
+pnpm db:migrate && pnpm demo
+```
 
 Tests: `pnpm test` (unit, contract, API and Trap Pack; no Docker), `pnpm test:docker`
 (container isolation) and `pnpm test:e2e` (every ready fixture end to end). The last
