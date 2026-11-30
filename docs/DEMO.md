@@ -10,7 +10,8 @@ So: real GitHub repo, live model, real sandbox, one continuous take.
   compatibility-repair package (major-only fix that breaks a call site).
 - PatchProof running in github mode with the poller enabled, global stop off,
   dashboard open, GitHub tab open.
-- Worker image and npm cache warm.
+- Worker image built and the npm registry reachable. Each run downloads packages into
+  its own cache and deletes it afterwards, so there is no cache to warm.
 
 ## Timeline
 

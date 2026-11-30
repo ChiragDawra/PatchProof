@@ -39,8 +39,9 @@ pnpm dev               # API on :3001, dashboard on :5173 (keeps running)
 ```
 
 Open http://127.0.0.1:5173 to see the demo run. Without an API key, the repair agent
-uses a scripted fixture model and every screen says so. The first run of a fixture
-downloads its npm packages; install, build and tests then run without network access.
+uses a scripted fixture model and every screen says so. Each run first downloads
+its npm packages, so it needs registry access; install, build and tests then run in
+containers without network access.
 
 `pnpm demo <fixture-id>` runs any ready fixture from `fixtures/registry.json` and
 prints the `pnpm replay <evidence.json>` command that re-checks its evidence.
