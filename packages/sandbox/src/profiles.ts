@@ -142,6 +142,28 @@ export function fetchBumpArgv(packageName: string, toVersion: string): readonly 
   ];
 }
 
+/**
+ * Fixed script for the release container (see host-access.ts): makes directories deletable and files
+ * readable for the host user, and skips symlinks. Entries the host owns reject chmod and need none;
+ * anything still blocked surfaces as an error when the host uses it.
+ */
+const RELEASE_SCRIPT = `
+const fs = require("node:fs"), path = require("node:path");
+const stack = [process.argv[1]];
+while (stack.length > 0) {
+  const p = stack.pop();
+  try {
+    const st = fs.lstatSync(p);
+    if (st.isDirectory()) {
+      try { fs.chmodSync(p, 0o777); } catch {}
+      for (const name of fs.readdirSync(p)) stack.push(path.join(p, name));
+    } else if (st.isFile()) {
+      fs.chmodSync(p, (st.mode & 0o777) | 0o444);
+    }
+  } catch {}
+}`;
+export const RELEASE_ARGV: readonly string[] = ["node", "-e", RELEASE_SCRIPT, CONTAINER_PATHS.workspace];
+
 export function fetchCacheArgv(): readonly string[] {
   return [
     "npm",

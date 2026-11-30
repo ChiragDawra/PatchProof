@@ -6,6 +6,7 @@ export type { DockerSandboxOptions, SandboxContentStore } from "./docker-adapter
 export {
   buildExecContainerArgs,
   buildFetchContainerArgs,
+  buildReleaseContainerArgs,
   createProcessCommandRunner,
   DockerLauncher,
   resolveDockerBin,
@@ -21,6 +22,8 @@ export type {
   FetchContainerRequest,
   WorkerReadinessResult,
 } from "./docker-launcher";
+export { ensureReadable, removeTree } from "./host-access";
+export type { ReleaseToHost } from "./host-access";
 export { assertSafeRunId, NpmCacheManager } from "./npm-cache";
 export {
   assertSafeNpmPackageName,
@@ -34,6 +37,7 @@ export {
   fetchBumpArgv,
   fetchCacheArgv,
   FORCED_NPM_REGISTRY,
+  RELEASE_ARGV,
   TEST_PROFILE_SPECS,
 } from "./profiles";
 export type {

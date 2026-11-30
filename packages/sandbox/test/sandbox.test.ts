@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,11 +6,16 @@ import type { RunContext, SnapshotRef } from "@patchproof/contracts";
 import {
   buildExecContainerArgs,
   buildFetchContainerArgs,
+  buildReleaseContainerArgs,
   computeSnapshotDigestFromDir,
   createAttemptWorkspace,
+  createFetchWorkspace,
   DockerLauncher,
   DockerSandboxAdapter,
+  ensureReadable,
   loadVerifiedSnapshot,
+  RELEASE_ARGV,
+  removeTree,
   scrubHostProcessEnv,
   type DockerSpawnRequest,
 } from "../src/index";
@@ -302,5 +307,110 @@ describe("snapshot verification, .npmrc stripping & symlink rejection (T19)", ()
     const report = await adapter.verify(ctx, candidate, baseline, signal);
     expect(report.gates.every((g) => g.status === "PASS" || g.status === "NOT_APPLICABLE")).toBe(true);
     await adapter.cleanup(ctx.runId);
+  });
+});
+
+// On Linux, files that container user 10001 creates really belong to 10001. Locked modes cause the
+// same EACCES here, so these tests need neither Docker nor Linux (but must not run as root).
+describe.skipIf(process.platform === "win32")("host access to files the container created", () => {
+  function lockedTree(): { root: string; mount: string; locked: string } {
+    const root = makeTempDir("pp-locked-");
+    const mount = join(root, "workspace");
+    const locked = join(mount, "node_modules");
+    mkdirSync(locked, { recursive: true });
+    writeFileSync(join(locked, ".package-lock.json"), "{}");
+    chmodSync(locked, 0o555);
+    return { root, mount, locked };
+  }
+
+  it("removes a tree the host may not delete by releasing its mounts once", async () => {
+    const { root, mount, locked } = lockedTree();
+    const released: string[] = [];
+    await removeTree(root, [mount, join(root, "missing")], async (dir) => {
+      released.push(dir);
+      chmodSync(locked, 0o755);
+    });
+    expect(released).toEqual([mount]); // a missing mount is skipped, so Docker never creates it as root
+    expect(existsSync(root)).toBe(false);
+  });
+
+  it("does not start a release when the host can delete the tree", async () => {
+    const root = makeTempDir("pp-open-");
+    writeFileSync(join(root, "file"), "x");
+    let releases = 0;
+    await removeTree(root, [root], async () => void (releases += 1));
+    expect(releases).toBe(0);
+    expect(existsSync(root)).toBe(false);
+  });
+
+  it("reports the error when the release fails or is not available", async () => {
+    const { root, mount, locked } = lockedTree();
+    await expect(removeTree(root, [mount])).rejects.toMatchObject({ code: "EACCES" });
+    await expect(
+      removeTree(root, [mount], async () => {
+        throw new Error("release failed");
+      }),
+    ).rejects.toThrow("release failed");
+    chmodSync(locked, 0o755); // let afterEach remove it
+  });
+
+  it("releases output only when the host cannot read it", async () => {
+    const out = makeTempDir("pp-out-");
+    const cov = join(out, "cov");
+    mkdirSync(cov);
+    writeFileSync(join(out, "junit.xml"), "<x/>");
+    const released: string[] = [];
+    const release = async (dir: string) => {
+      released.push(dir);
+      chmodSync(join(cov, "coverage.json"), 0o644);
+    };
+    await ensureReadable(out, [out, cov], release);
+    expect(released).toEqual([]);
+
+    writeFileSync(join(cov, "coverage.json"), "{}");
+    chmodSync(join(cov, "coverage.json"), 0o000);
+    await ensureReadable(out, [out, cov], release);
+    expect(released).toEqual([out]);
+    expect(readFileSync(join(cov, "coverage.json"), "utf8")).toBe("{}");
+  });
+
+  it("lets npm edit the fetch manifests and replaces ones the host cannot write", async () => {
+    const ws = await createFetchWorkspace("run-1", "{}", "{}", makeTempDir("pp-fetch-"));
+    const manifest = join(ws.workDir, "package.json");
+    expect(statSync(manifest).mode & 0o777).toBe(0o666);
+    expect(statSync(join(ws.workDir, "package-lock.json")).mode & 0o777).toBe(0o666);
+    expect(statSync(ws.rootDir).mode & 0o077).toBe(0); // no other host user can reach them
+
+    chmodSync(manifest, 0o444);
+    await ws.replaceManifests('{"a":1}', '{"b":2}');
+    expect(readFileSync(manifest, "utf8")).toBe('{"a":1}');
+    expect(statSync(manifest).mode & 0o777).toBe(0o666);
+    await ws.cleanup();
+    expect(existsSync(ws.rootDir)).toBe(false);
+  });
+
+  it("keeps the release container isolated, fixed and outside the run's kill label", async () => {
+    const options = { workerImage: "patchproof-worker:local", memoryMb: 1024, cpus: 2, pidsLimit: 256 };
+    const args = buildReleaseContainerArgs(options, "/tmp/ws", "pp-release-1");
+    expect(args[args.indexOf("--network") + 1]).toBe("none");
+    expect(args[args.indexOf("--user") + 1]).toBe("10001:10001");
+    expect(args[args.indexOf("--cap-drop") + 1]).toBe("ALL");
+    expect(args).toEqual(expect.arrayContaining(["--read-only", "no-new-privileges", "patchproof.role=release"]));
+    expect(args.filter((a) => a === "-v")).toHaveLength(1);
+    expect(args.slice(-RELEASE_ARGV.length)).toEqual([...RELEASE_ARGV]);
+    expect(args.some((a) => a.startsWith("patchproof.run="))).toBe(false);
+
+    const requests: DockerSpawnRequest[] = [];
+    const launcher = new DockerLauncher({
+      ...options,
+      commandTimeoutSeconds: 120,
+      dockerBin: "docker",
+      runner: async (request) => {
+        requests.push(request);
+        return { exitCode: 125, stdout: "", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 1 };
+      },
+    });
+    await expect(launcher.releaseToHost("/tmp/ws")).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
+    expect(requests[0]?.timeoutMs).toBe(30_000);
   });
 });

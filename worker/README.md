@@ -46,6 +46,7 @@ All container isolation flags are enforced by the trusted launcher in `packages/
 |---|---|---|---|---|
 | `fetch` | registry egress | no (`--ignore-scripts`, project `.npmrc` stripped) | `--ignore-scripts`, `--registry=https://registry.npmjs.org/`, `NPM_CONFIG_USERCONFIG=/dev/null`, scrubbed env (no host secrets), label `patchproof.run=<runId>` | lockfile regeneration, npm cache population |
 | `exec` | `--network none` | yes | `--network none`, `--read-only`, `--tmpfs /tmp`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--pids-limit 256`, `--memory 1024m`, `--cpus 2`, `--init`, `--user 10001:10001`, `/workspace` rw, `/cache` ro, `/out` rw, scrubbed env (no host secrets), label `patchproof.run=<runId>` | `npm ci --offline`, build, tests, V8 coverage |
+| `release` | `--network none` | no (one fixed script, `RELEASE_ARGV`) | `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges`, pids/memory/CPU limits, `--init`, `--user 10001:10001`, one rw mount, 30 s deadline, label `patchproof.role=release` (no run label, so a global stop cannot interrupt cleanup) | opens one mounted directory so the host can read or delete what `10001` wrote; skips symlinks; runs only when the host is refused access, as happens on Linux |
 
 ## Status
 

@@ -1,7 +1,8 @@
-import { chmod, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PatchProofError } from "@patchproof/contracts";
+import { removeTree, type ReleaseToHost } from "./host-access";
 
 const SAFE_RUN_ID_RE = /^[a-zA-Z0-9._-]+$/;
 
@@ -21,7 +22,10 @@ export class NpmCacheManager {
   private readonly baseDir: string;
   private readonly caches = new Map<string, string>();
 
-  constructor(baseDir: string = join(tmpdir(), "patchproof-npm-cache")) {
+  constructor(
+    baseDir: string = join(tmpdir(), "patchproof-npm-cache"),
+    private readonly release?: ReleaseToHost,
+  ) {
     this.baseDir = baseDir;
   }
 
@@ -50,13 +54,13 @@ export class NpmCacheManager {
     const dir = this.caches.get(safeId);
     this.caches.delete(safeId);
     if (dir) {
-      await rm(dir, { recursive: true, force: true });
+      await removeTree(dir, [dir], this.release);
     }
   }
 
   async cleanupAll(): Promise<void> {
     const dirs = [...this.caches.values()];
     this.caches.clear();
-    await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
+    await Promise.all(dirs.map((d) => removeTree(d, [d], this.release)));
   }
 }

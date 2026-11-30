@@ -11,6 +11,15 @@ Required by docs/TEST_PLAN.md "Test reporting". Never report an unexecuted test 
   code change makes `pnpm demo` exit 1 instead of printing an earlier run as if it were new. It was
   checked by hand in the clone: the same database exits 1, and two new databases each ran a new
   repair (SUCCEEDED, 2 attempts). Typecheck, lint and `pnpm test` passed again after it.
+- Linux fix: all results in the table below are from macOS. The first Linux CI `docker` job
+  (`39263e5`) failed, because files written by container user 10001 could not be deleted by the
+  host. Reproducing it with real Linux ownership on a Docker volume showed two more bugs: version
+  bumps could not edit `package.json`, and coverage files could not be read. All three are fixed.
+  On that volume, the bump succeeded, and after the release command the code builds, the host
+  could read coverage and delete every file, including a directory locked with mode 000. After the
+  fix, on macOS: typecheck, lint, `pnpm test` (332 passed), `pnpm test:docker` (4 passed) and e2e
+  T29, T30 and T33 passed. The full e2e suite was not run again on macOS before this commit. For
+  the Linux result, see the `docker` check on the pull request.
 - Source: a clean `git clone` that followed the README quick start, then ran every command below.
 - Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0, Docker 29.8.2.
 - Mode: sandbox (simulated GitHub, recorded advisory data), scripted fixture model. No API keys.

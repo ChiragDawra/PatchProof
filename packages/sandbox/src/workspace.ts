@@ -19,6 +19,7 @@ import {
 } from "@patchproof/contracts";
 import type { CandidatePatch, FileEdit, SnapshotRef } from "@patchproof/contracts";
 import { computeCandidateDigest, gitBlobSha, sha256Hex } from "@patchproof/contracts/hash";
+import { ensureReadable, removeTree, type ReleaseToHost } from "./host-access";
 import { assertSafeRunId } from "./npm-cache";
 
 const SAFE_SNAPSHOT_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
@@ -50,11 +51,14 @@ export interface AttemptWorkspace {
   readonly covDir: string;
   cleanup(): Promise<void>;
   clearOutDir(): Promise<void>;
+  /** Call before reading test output. On Linux, Node's 0600 coverage files need it. */
+  makeOutputsReadable(): Promise<void>;
 }
 
 export interface FetchWorkspace {
   readonly rootDir: string;
   readonly workDir: string;
+  replaceManifests(packageJsonText: string, packageLockText: string): Promise<void>;
   cleanup(): Promise<void>;
 }
 
@@ -262,6 +266,7 @@ export async function createAttemptWorkspace(
   snapshot: VerifiedSnapshot,
   workspaceBaseDir: string = join(tmpdir(), "patchproof-workspaces"),
   signal?: AbortSignal,
+  release?: ReleaseToHost,
 ): Promise<AttemptWorkspace> {
   const safeRunId = assertSafeRunId(runId);
   await mkdir(workspaceBaseDir, { recursive: true });
@@ -297,14 +302,13 @@ export async function createAttemptWorkspace(
     workDir,
     outDir,
     covDir,
-    cleanup: async () => {
-      await rm(rootDir, { recursive: true, force: true });
-    },
+    cleanup: () => removeTree(rootDir, [workDir, outDir], release),
+    makeOutputsReadable: () => ensureReadable(outDir, [outDir, covDir], release),
     clearOutDir: async () => {
       // Empty the directory but keep it: Docker Desktop (macOS) keeps serving a deleted bind-mount
       // source to new containers, so recreating it makes /out writes fail with ENOENT.
       await mkdir(outDir, { recursive: true });
-      for (const entry of await readdir(outDir)) await rm(join(outDir, entry), { recursive: true, force: true });
+      for (const entry of await readdir(outDir)) await removeTree(join(outDir, entry), [outDir], release);
       await mkdir(covDir, { recursive: true });
       await chmod(outDir, 0o777).catch(() => undefined);
       await chmod(covDir, 0o777).catch(() => undefined);
@@ -317,20 +321,27 @@ export async function createFetchWorkspace(
   packageJsonText: string,
   packageLockText: string,
   workspaceBaseDir: string = join(tmpdir(), "patchproof-workspaces"),
+  release?: ReleaseToHost,
 ): Promise<FetchWorkspace> {
   const safeRunId = assertSafeRunId(runId);
   await mkdir(workspaceBaseDir, { recursive: true });
   const rootDir = await mkdtemp(join(workspaceBaseDir, `pp-fetch-${safeRunId}-`));
   const workDir = join(rootDir, "workspace");
+  const replaceManifests = async (packageJson: string, packageLock: string): Promise<void> => {
+    for (const [name, text] of [["package.json", packageJson], ["package-lock.json", packageLock]] as const) {
+      const path = join(workDir, name);
+      // Replace instead of overwriting: npm may have left a file that only container user 10001 can write.
+      await rm(path, { force: true });
+      await writeFile(path, text, { flag: "wx", encoding: "utf8" });
+      // npm edits these as 10001. rootDir is 0700, so other host users cannot reach them.
+      await chmod(path, 0o666);
+    }
+  };
   try {
     await mkdir(workDir, { recursive: true });
     await chmod(workDir, 0o777).catch(() => undefined);
     // Fetch container receives only manifests; never repository source, tests, or .npmrc.
-    await writeFile(join(workDir, "package.json"), packageJsonText, { flag: "wx", encoding: "utf8" });
-    await writeFile(join(workDir, "package-lock.json"), packageLockText, {
-      flag: "wx",
-      encoding: "utf8",
-    });
+    await replaceManifests(packageJsonText, packageLockText);
   } catch (error) {
     await rm(rootDir, { recursive: true, force: true }).catch(() => undefined);
     throw error;
@@ -338,9 +349,8 @@ export async function createFetchWorkspace(
   return {
     rootDir,
     workDir,
-    cleanup: async () => {
-      await rm(rootDir, { recursive: true, force: true });
-    },
+    replaceManifests,
+    cleanup: () => removeTree(rootDir, [workDir], release),
   };
 }
 

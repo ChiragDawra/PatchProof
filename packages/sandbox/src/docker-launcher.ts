@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { PatchProofError, throwIfAborted } from "@patchproof/contracts";
 import { assertSafeRunId } from "./npm-cache";
-import { CONTAINER_PATHS, FORCED_NPM_REGISTRY } from "./profiles";
+import { CONTAINER_PATHS, FORCED_NPM_REGISTRY, RELEASE_ARGV } from "./profiles";
 
 export const WINDOWS_DOCKER_FALLBACKS: readonly string[] = [
   "C:\\Users\\Parth\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe",
@@ -12,6 +12,7 @@ export const WINDOWS_DOCKER_FALLBACKS: readonly string[] = [
 ];
 
 const DEFAULT_MAX_CAPTURE_BYTES = 256 * 1024;
+const RELEASE_TIMEOUT_MS = 30_000;
 
 const FORBIDDEN_CONTAINER_ENV_KEY_RE =
   /(?:SECRET|TOKEN|KEY|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE|GITHUB|ANTHROPIC|CANARY|AWS_|OPENAI_)/i;
@@ -202,7 +203,7 @@ function sanitizeContainerEnv(
   return entries;
 }
 
-function makeContainerName(runId: string, role: "fetch" | "exec"): string {
+function makeContainerName(runId: string, role: "fetch" | "exec" | "release"): string {
   const safe = assertSafeRunId(runId).replace(/[^a-zA-Z0-9_.-]/g, "-").slice(0, 24);
   const nonce = randomUUID().slice(0, 8);
   return `pp-${role}-${safe}-${nonce}`;
@@ -355,6 +356,45 @@ export function buildExecContainerArgs(
 
   args.push(image, ...req.argv);
   return args;
+}
+
+/**
+ * Release container: one fixed script, no network and the usual limits, as the same user 10001. It
+ * has no patchproof.run label, so a global stop cannot interrupt cleanup. No repository code runs here.
+ */
+export function buildReleaseContainerArgs(
+  options: Pick<DockerLauncherOptions, "workerImage" | "memoryMb" | "cpus" | "pidsLimit">,
+  mountedDir: string,
+  containerName: string,
+): string[] {
+  return [
+    "run",
+    "--rm",
+    "--name",
+    containerName,
+    "--label",
+    "patchproof.role=release",
+    "--network",
+    "none",
+    "--read-only",
+    "--cap-drop",
+    "ALL",
+    "--security-opt",
+    "no-new-privileges",
+    "--pids-limit",
+    String(Math.round(assertPositiveFinite("pidsLimit", options.pidsLimit))),
+    "--memory",
+    `${Math.round(assertPositiveFinite("memoryMb", options.memoryMb))}m`,
+    "--cpus",
+    String(assertPositiveFinite("cpus", options.cpus)),
+    "--init",
+    "--user",
+    "10001:10001",
+    "-v",
+    `${assertSafeMountPath(mountedDir)}:${CONTAINER_PATHS.workspace}:rw`,
+    assertValidImageName(options.workerImage),
+    ...RELEASE_ARGV,
+  ];
 }
 
 export function createProcessCommandRunner(
@@ -512,6 +552,28 @@ export class DockerLauncher {
     const containerName = makeContainerName(req.runId, "exec");
     const args = buildExecContainerArgs(this.options, req, containerName);
     return this.executeContainer(req.runId, containerName, args, req.timeoutSeconds, signal);
+  }
+
+  /**
+   * Lets the host user read and delete what container user 10001 wrote to a mounted directory. Uses
+   * its own deadline instead of the run's signal, so files are still removed after a stop. A failure
+   * throws, so evidence is never silently lost.
+   */
+  async releaseToHost(mountedDir: string): Promise<void> {
+    const containerName = makeContainerName("host", "release");
+    const result = await this.runner({
+      command: this.dockerBin,
+      args: buildReleaseContainerArgs(this.options, mountedDir, containerName),
+      env: this.hostEnv,
+      timeoutMs: RELEASE_TIMEOUT_MS,
+      onTimeoutOrAbort: () => this.killContainerName(containerName),
+    });
+    if (result.timedOut || result.exitCode !== 0) {
+      throw new PatchProofError(
+        "INTERNAL_ERROR",
+        `could not release container files to the host (${result.timedOut ? "timed out" : `exit ${result.exitCode}`})`,
+      );
+    }
   }
 
   async kill(runId: string): Promise<{ killed: number; durationMs: number }> {

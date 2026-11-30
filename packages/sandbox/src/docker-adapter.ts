@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   OsvVulnSchema,
@@ -39,6 +39,7 @@ import {
   type SandboxEvaluator,
   type VerifierHooks,
 } from "./evaluator";
+import type { ReleaseToHost } from "./host-access";
 import { NpmCacheManager } from "./npm-cache";
 import {
   assertSafeVersion,
@@ -103,6 +104,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
   readonly launcher: DockerLauncher;
   readonly npmCache: NpmCacheManager;
   private readonly evaluator: SandboxEvaluator;
+  private readonly release: ReleaseToHost = (dir) => this.launcher.releaseToHost(dir);
   private readonly localContent = new Map<string, string>();
   private cachedEnvMeta: {
     workerImageDigest: string;
@@ -121,7 +123,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
       runner: options.commandRunner,
       knownSecrets: options.knownSecrets,
     });
-    this.npmCache = new NpmCacheManager(options.cacheBaseDir);
+    this.npmCache = new NpmCacheManager(options.cacheBaseDir, this.release);
     this.evaluator = options.evaluator ?? new DefaultSandboxEvaluator();
   }
 
@@ -171,6 +173,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
         manifestText,
         lockfileText,
         this.options.workspaceBaseDir,
+        this.release,
       );
       try {
         const fetchRes = await this.launcher.runFetch(
@@ -194,6 +197,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
         snapshot,
         this.options.workspaceBaseDir,
         signal,
+        this.release,
       );
       try {
         installResult = await this.launcher.runExec(
@@ -253,6 +257,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
               if (tRes.timedOut) {
                 throw new PatchProofError("TIMEOUT", "baseline test container timed out");
               }
+              await attemptWs.makeOutputsReadable();
               const reporterPath = join(attemptWs.outDir, spec.reporterFileName);
               const reporterContent = await readFile(reporterPath, "utf8").catch(() => null);
               testRuns.push({ result: tRes, reporterContent });
@@ -325,6 +330,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
       afterPkg,
       beforeLock,
       this.options.workspaceBaseDir,
+      this.release,
     );
 
     let afterLock: string;
@@ -362,8 +368,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
         rewrittenSpec,
       );
       // Restore exact operator-preserved package.json before populating /cache.
-      await writeFile(join(fetchWs.workDir, "package.json"), afterPkg, "utf8");
-      await writeFile(join(fetchWs.workDir, "package-lock.json"), afterLock, "utf8");
+      await fetchWs.replaceManifests(afterPkg, afterLock);
 
       const cacheRes = await this.launcher.runFetch(
         {
@@ -466,6 +471,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
           candidateManifestText,
           candidateLockfileText,
           this.options.workspaceBaseDir,
+          this.release,
         );
         try {
           const fetchRes = await this.launcher.runFetch(
@@ -490,6 +496,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
         snapshot,
         this.options.workspaceBaseDir,
         signal,
+        this.release,
       );
       try {
         await applyVerifiedEdits(attemptWs.workDir, verification.resolvedEdits);
@@ -550,6 +557,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
             if (tRes.timedOut) {
               throw new PatchProofError("TIMEOUT", "candidate test container timed out");
             }
+            await attemptWs.makeOutputsReadable();
             const reporterContent = await readFile(
               join(attemptWs.outDir, spec.reporterFileName),
               "utf8",
