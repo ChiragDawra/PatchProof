@@ -1,0 +1,29 @@
+{
+  "id": "nested-vuln",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Nested nth-check@1.0.2 remains under css-select@2.1.0 after bumping top-level nth-check; TARGET_REMOVED fails with TRANSITIVE_REMAINS.",
+  "alert": {
+    "advisoryId": "GHSA-rp65-9cf3-cjxr",
+    "aliases": [
+      "CVE-2021-3803"
+    ],
+    "packageName": "nth-check",
+    "vulnerableRange": "< 2.0.1",
+    "firstPatchedVersion": "2.0.1",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-nested-vuln-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "TRANSITIVE_REMAINS",
+    "failedGates": [
+      "TARGET_REMOVED"
+    ]
+  }
+}

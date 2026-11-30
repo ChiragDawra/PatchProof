@@ -1,0 +1,41 @@
+{
+  "model": "fixture",
+  "synthetic": false,
+  "steps": [
+    {
+      "tool": "get_diagnostics",
+      "input": {}
+    },
+    {
+      "tool": "read_file",
+      "input": {
+        "path": "README.md"
+      }
+    },
+    {
+      "tool": "read_file",
+      "input": {
+        "path": "src/index.js"
+      }
+    },
+    {
+      "tool": "read_dependency_file",
+      "input": {
+        "package": "nth-check",
+        "version": "2.0.1",
+        "path": "lib/index.d.ts"
+      }
+    }
+  ],
+  "final": {
+    "kind": "propose",
+    "hunks": [
+      {
+        "path": "src/index.js",
+        "find": "const nthCheck = require(\"nth-check\");",
+        "replace": "const nthCheck = require(\"nth-check\").default;"
+      }
+    ],
+    "rationale": "nth-check 2.0.1 exports the compiler function at exports.default rather than module.exports directly; bind .default in src/index.js."
+  }
+}

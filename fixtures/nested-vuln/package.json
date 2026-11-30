@@ -1,0 +1,13 @@
+{
+  "name": "patchproof-fixture-nested-vuln",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "css-select": "2.1.0",
+    "nth-check": "1.0.2"
+  }
+}

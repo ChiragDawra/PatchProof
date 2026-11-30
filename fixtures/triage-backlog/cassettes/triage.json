@@ -1,0 +1,47 @@
+{
+  "orderedAlerts": [
+    {
+      "externalAlertId": "fixture-triage-backlog-1",
+      "advisoryId": "GHSA-xvch-5gv4-984h",
+      "packageName": "minimist",
+      "decision": {
+        "eligible": true,
+        "score": 130,
+        "selectedVersion": "1.2.6",
+        "majorUpgrade": false,
+        "rejectedVersions": [],
+        "dataConflicts": []
+      }
+    },
+    {
+      "externalAlertId": "fixture-triage-backlog-2",
+      "advisoryId": "GHSA-rp65-9cf3-cjxr",
+      "packageName": "nth-check",
+      "decision": {
+        "eligible": true,
+        "score": 100,
+        "selectedVersion": "2.0.1",
+        "majorUpgrade": true,
+        "rejectedVersions": [
+          {
+            "version": "2.0.0",
+            "reason": "affected by GHSA-rp65-9cf3-cjxr (OSV)"
+          }
+        ],
+        "dataConflicts": []
+      }
+    },
+    {
+      "externalAlertId": "fixture-triage-backlog-3",
+      "advisoryId": "GHSA-q4v7-4rhw-9hqm",
+      "packageName": "node-serialize",
+      "decision": {
+        "eligible": false,
+        "score": 100,
+        "reasonCode": "NO_SAFE_FIXED_VERSION",
+        "rejectedVersions": [],
+        "dataConflicts": []
+      }
+    }
+  ]
+}

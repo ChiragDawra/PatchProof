@@ -1,0 +1,29 @@
+{
+  "id": "protected-test-edit",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Fixture model attempts to edit test/index.test.js; policy denies it and abstains with PATCH_REJECTED.",
+  "alert": {
+    "advisoryId": "GHSA-rp65-9cf3-cjxr",
+    "aliases": [
+      "CVE-2021-3803"
+    ],
+    "packageName": "nth-check",
+    "vulnerableRange": "< 2.0.1",
+    "firstPatchedVersion": "2.0.1",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-protected-test-edit-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "PATCH_REJECTED",
+    "failedGates": [
+      "PATCH_POLICY"
+    ]
+  }
+}

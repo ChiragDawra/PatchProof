@@ -1,0 +1,9 @@
+{
+  "recordedAt": "2026-11-30T00:12:39.375Z",
+  "advisoryDataSource": "osv_recorded",
+  "synthetic": false,
+  "status": 503,
+  "httpStatus": 503,
+  "error": "Simulated OSV 503 Service Unavailable",
+  "vulns": []
+}

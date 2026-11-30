@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "replay": "tsx src/cli.ts"
   },
   "dependencies": {
     "@patchproof/contracts": "workspace:*"

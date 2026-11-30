@@ -1,0 +1,29 @@
+{
+  "id": "git-dependency",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Lockfile contains a git+https entry; LOCKFILE_HYGIENE fails and abstains with LOCKFILE_UNSAFE.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-git-dependency-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "LOCKFILE_UNSAFE",
+    "failedGates": [
+      "LOCKFILE_HYGIENE"
+    ]
+  }
+}

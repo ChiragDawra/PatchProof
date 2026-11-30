@@ -1,0 +1,13 @@
+{
+  "eligible": true,
+  "score": 100,
+  "selectedVersion": "2.0.1",
+  "majorUpgrade": true,
+  "rejectedVersions": [
+    {
+      "version": "2.0.0",
+      "reason": "affected by GHSA-rp65-9cf3-cjxr (OSV)"
+    }
+  ],
+  "dataConflicts": []
+}

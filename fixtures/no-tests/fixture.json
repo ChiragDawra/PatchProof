@@ -1,0 +1,29 @@
+{
+  "id": "no-tests",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Repository has no test suite or test profile; abstains with NO_TESTS.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-no-tests-1"
+  },
+  "testProfile": null,
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "NO_TESTS",
+    "failedGates": [
+      "SCOPE_SUPPORTED"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "clean-bump",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "lodash 4.17.20 to 4.17.21 (GHSA-35jh-r3h4-6jhm / CVE-2021-23337); attempt 1 passes with no model call.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-clean-bump-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1,
+    "labels": [
+      "security",
+      "patchproof"
+    ]
+  }
+}

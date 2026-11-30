@@ -1,0 +1,131 @@
+{
+  "id": "triage-backlog",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Three open alerts in one repo: minimist clean bump (SUCCEEDED), nth-check repair (SUCCEEDED), node-serialize unfixed (ABSTAINED NO_SAFE_FIXED_VERSION).",
+  "alert": {
+    "advisoryId": "GHSA-xvch-5gv4-984h",
+    "aliases": [
+      "CVE-2021-44906"
+    ],
+    "packageName": "minimist",
+    "vulnerableRange": "< 1.2.6",
+    "firstPatchedVersion": "1.2.6",
+    "severity": "CRITICAL",
+    "externalAlertId": "fixture-triage-backlog-1"
+  },
+  "alerts": [
+    {
+      "advisoryId": "GHSA-xvch-5gv4-984h",
+      "aliases": [
+        "CVE-2021-44906"
+      ],
+      "packageName": "minimist",
+      "vulnerableRange": "< 1.2.6",
+      "firstPatchedVersion": "1.2.6",
+      "severity": "CRITICAL",
+      "externalAlertId": "fixture-triage-backlog-1",
+      "expected": {
+        "finalState": "SUCCEEDED",
+        "attempts": 1,
+        "triageScore": 130
+      }
+    },
+    {
+      "advisoryId": "GHSA-rp65-9cf3-cjxr",
+      "aliases": [
+        "CVE-2021-3803"
+      ],
+      "packageName": "nth-check",
+      "vulnerableRange": "< 2.0.1",
+      "firstPatchedVersion": "2.0.1",
+      "severity": "HIGH",
+      "externalAlertId": "fixture-triage-backlog-2",
+      "expected": {
+        "finalState": "SUCCEEDED",
+        "attempts": 2,
+        "triageScore": 100
+      }
+    },
+    {
+      "advisoryId": "GHSA-q4v7-4rhw-9hqm",
+      "aliases": [
+        "CVE-2017-5941"
+      ],
+      "packageName": "node-serialize",
+      "vulnerableRange": "<= 0.0.4",
+      "firstPatchedVersion": null,
+      "severity": "CRITICAL",
+      "externalAlertId": "fixture-triage-backlog-3",
+      "expected": {
+        "finalState": "ABSTAINED",
+        "reasonCode": "NO_SAFE_FIXED_VERSION",
+        "triageScore": 100
+      }
+    }
+  ],
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "fixtureScript": {
+    "model": "fixture",
+    "synthetic": false,
+    "steps": [
+      {
+        "tool": "get_diagnostics",
+        "input": {}
+      },
+      {
+        "tool": "read_file",
+        "input": {
+          "path": "src/index.js"
+        }
+      },
+      {
+        "tool": "read_dependency_file",
+        "input": {
+          "package": "nth-check",
+          "version": "2.0.1",
+          "path": "lib/index.d.ts"
+        }
+      },
+      {
+        "tool": "read_dependency_file",
+        "input": {
+          "package": "nth-check",
+          "version": "2.0.1",
+          "path": "README.md"
+        }
+      },
+      {
+        "tool": "read_changelog",
+        "input": {
+          "package": "nth-check",
+          "from_version": "1.0.2",
+          "to_version": "2.0.1"
+        }
+      }
+    ],
+    "final": {
+      "kind": "propose",
+      "hunks": [
+        {
+          "path": "src/index.js",
+          "find": "const nthCheck = require(\"nth-check\");",
+          "replace": "const nthCheck = require(\"nth-check\").default;"
+        }
+      ],
+      "rationale": "nth-check 2.0.1 exports the compiler function at exports.default rather than module.exports directly; bind .default in src/index.js."
+    }
+  },
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "alertOutcomes": [
+      "SUCCEEDED",
+      "SUCCEEDED",
+      "ABSTAINED"
+    ]
+  }
+}

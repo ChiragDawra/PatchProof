@@ -1,0 +1,29 @@
+{
+  "id": "install-script",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Target es5-ext has hasInstallScript=true outside allowlist; abstains with INSTALL_SCRIPT_REQUIRED.",
+  "alert": {
+    "advisoryId": "GHSA-4gmj-3p3h-gm8h",
+    "aliases": [
+      "CVE-2024-27088"
+    ],
+    "packageName": "es5-ext",
+    "vulnerableRange": ">= 0.10.0, < 0.10.63",
+    "firstPatchedVersion": "0.10.63",
+    "severity": "LOW",
+    "externalAlertId": "fixture-install-script-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "INSTALL_SCRIPT_REQUIRED",
+    "failedGates": [
+      "LOCKFILE_HYGIENE"
+    ]
+  }
+}
