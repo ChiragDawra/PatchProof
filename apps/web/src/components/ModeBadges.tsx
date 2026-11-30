@@ -1,21 +1,25 @@
-import type { Mode } from "@patchproof/contracts";
-
-interface ModeBadgesProps {
-  mode: Mode;
-  model: "fixture" | "live";
-  mock: boolean;
-}
+import type { SystemStatus } from "../lib/types";
 
 /** Live versus simulated must be impossible to miss (docs/DEMO.md). */
-export function ModeBadges({ mode, model, mock }: ModeBadgesProps) {
+export function ModeBadges({ status }: { status: SystemStatus | null }) {
+  if (!status)
+    return (
+      <div className="badges">
+        <span className="badge badge-warn">STATUS UNKNOWN</span>
+      </div>
+    );
+  const github = status.mode === "github";
+  const live = status.modelProvider === "anthropic";
   return (
     <div className="badges">
-      {mock && <span className="badge badge-warn">MOCK DATA</span>}
-      <span className={mode === "github" ? "badge badge-live" : "badge"}>
-        {mode === "github" ? "LIVE GITHUB" : "SANDBOX"}
+      <span className={github ? "badge badge-live" : "badge badge-warn"}>
+        {github ? "LIVE GITHUB" : "SANDBOX · SIMULATED"}
       </span>
-      <span className={model === "live" ? "badge badge-live" : "badge"}>
-        {model === "live" ? "LIVE CLAUDE" : "FIXTURE MODEL"}
+      <span className={live ? "badge badge-live" : "badge badge-warn"}>
+        {live ? "LIVE CLAUDE" : "FIXTURE MODEL"}
+      </span>
+      <span className="badge">
+        {status.activeRuns.length} active · {status.queuedRuns} queued
       </span>
     </div>
   );

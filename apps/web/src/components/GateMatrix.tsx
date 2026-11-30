@@ -1,35 +1,47 @@
-import type { GateStatus } from "@patchproof/contracts";
-import type { GateRow } from "../lib/sample-data";
+import type { GateMatrixData } from "../lib/view";
 
-function Cell({ status }: { status?: GateStatus }) {
-  if (!status) return <td className="gate-empty">·</td>;
-  return <td className={`gate gate-${status.toLowerCase()}`}>{status}</td>;
-}
-
-export function GateMatrix({ rows }: { rows: GateRow[] }) {
+export function GateMatrix({ matrix }: { matrix: GateMatrixData }) {
   return (
     <section className="panel">
       <h2>Verification gates</h2>
-      <table className="gates">
-        <thead>
-          <tr>
-            <th>Gate</th>
-            <th>Baseline</th>
-            <th>Attempt 1 (bump)</th>
-            <th>Attempt 2 (repair)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.gate}>
-              <td className="gate-name">{row.gate}</td>
-              <Cell status={row.baseline} />
-              <Cell status={row.attempt1} />
-              <Cell status={row.attempt2} />
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {matrix.rows.length === 0 ? (
+        <p className="note">No gates have completed yet.</p>
+      ) : (
+        <div className="scroll">
+          <table className="gates">
+            <thead>
+              <tr>
+                <th>Gate</th>
+                {matrix.columns.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {matrix.rows.map((row) => (
+                <tr key={row.gate}>
+                  <td className="gate-name">{row.gate}</td>
+                  {row.cells.map((cell, i) =>
+                    cell ? (
+                      <td
+                        key={matrix.columns[i]}
+                        className={`gate gate-${cell.status.toLowerCase()}`}
+                        title={cell.summary}
+                      >
+                        {cell.status === "NOT_APPLICABLE" ? "N/A" : cell.status}
+                      </td>
+                    ) : (
+                      <td key={matrix.columns[i]} className="gate-empty">
+                        ·
+                      </td>
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

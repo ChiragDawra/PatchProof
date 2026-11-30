@@ -297,16 +297,22 @@ describe("real adapters and policy fail closed until implemented", () => {
           installScriptAllowlist: [],
         }).baseline(ctx, signal),
     ],
-    ["OctokitGitHubAdapter.publish", () => new OctokitGitHubAdapter().snapshot(makeRepo(), signal)],
-    [
-      "LiveKnowledgeAdapter.advisoriesFor",
-      () => new LiveKnowledgeAdapter().advisoriesFor(PKG, signal),
-    ],
     ["replayEvidence", () => replayEvidence({} as never, signal)],
   ];
 
   it.each(cases)("%s throws NOT_IMPLEMENTED", async (_name, call) => {
     await expect(Promise.resolve().then(call)).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
+  });
+
+  it("unconfigured live adapters fail closed with CONFIG_INVALID", async () => {
+    await expect(new OctokitGitHubAdapter().snapshot(makeRepo(), signal)).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
+    await expect(
+      new LiveKnowledgeAdapter().packageDocs(PKG, "1.0.0", signal),
+    ).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
   });
 
   it("publication policy refuses empty evidence instead of authorizing", () => {

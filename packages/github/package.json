@@ -11,6 +11,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@patchproof/contracts": "workspace:*"
+    "@patchproof/contracts": "workspace:*",
+    "@patchproof/knowledge": "workspace:*",
+    "zod": "4.6.7"
   }
 }
