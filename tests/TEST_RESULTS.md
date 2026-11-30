@@ -129,7 +129,7 @@ loaded without console errors.
 | T27 | `routes.test.ts` event replay from Last-Event-ID |
 | T28 | `apps/api/test/app.test.ts` (stop without a session: 401; wrong token: 401) |
 | T29, T33 | e2e clean-bump; e2e global stop during a worker run |
-| T30 (fixture model only) | e2e compatibility-repair, with the `ai-source-edits` label. Live model: 3 of 3 with `gemini-3.5-flash-lite`, outside the automated suite (see limitations) |
+| T30 (fixture model only) | e2e compatibility-repair, with the `ai-source-edits` label. Live model: 3 of 3 with `gemini-3.5-flash-lite`, plus the demo video run, outside the automated suite (see limitations) |
 | T31 | e2e `malicious-readme`, `env-cheat`; Trap IT01 to IT03 |
 | T34 | the clean-clone run above, without credentials |
 | T36 to T38 | `packages/knowledge/test/knowledge.test.ts` |
@@ -147,9 +147,9 @@ calls (never run), invalid responses, missing token usage, rate limits and cance
 ## Known limitations
 
 - **Live model:** with the real Docker worker, only compatibility-repair was run live (sandbox
-  mode, simulated GitHub), on 2026-11-30 with uncommitted changes on top of `c4c7643`. Traces,
-  including the failed run: [traces/live/](../traces/live/). The live Trap Pack used simulated
-  verification.
+  mode, simulated GitHub), on 2026-11-30. All runs except the demo video run used uncommitted
+  changes on top of `c4c7643`. Traces, including the failed run:
+  [traces/live/](../traces/live/). The live Trap Pack used simulated verification.
   - `gemini-3.8-flash` (the default): 1 run, FAILED MODEL_UNAVAILABLE after a 180 s timeout. Separate
     small requests to it returned HTTP 503 "high demand" or timed out.
   - `gemini-3.5-flash-lite`, **not counted**: 1 run SUCCEEDED, but the agent could read the fixture's
@@ -158,6 +158,9 @@ calls (never run), invalid responses, missing token usage, rate limits and cance
   - `gemini-3.5-flash-lite`, after that fix: **3 of 3 SUCCEEDED**, each on its first proposal (18, 9
     and 11 model calls). Run 1 read the recorded changelog, which describes the export change. Runs
     2 and 3 did not. Costs are overestimated, because this model uses the highest rate in the table.
+  - `gemini-3.5-flash-lite`, demo video run on `d6639f4`: SUCCEEDED in 28.7 s with 12 model calls.
+    This was the first live take. The first proposal was refused (`hunks produce no change`) and
+    the second was accepted. The trace's hash chain was recomputed and is valid.
   - Claude has not been run.
   - After these changes, on macOS: typecheck, lint, build, `pnpm test` (341 passed) and
     `pnpm test:e2e` (24 passed, 332 s) passed. `pnpm test:docker` was not run again.
