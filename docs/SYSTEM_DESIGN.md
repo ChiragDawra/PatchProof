@@ -204,6 +204,10 @@ policy engine inspect every tool call before it runs.
   with MODEL_REFUSAL.
 - Always check `stop_reason` before reading content.
 - Log model id, token usage, stop_reason and cost estimate per call.
+- Gemini alternative (`MODEL_PROVIDER=gemini`, default `gemini-3.8-flash`): `GeminiModelClient`
+  translates each turn for the same loop. Responses are Zod-validated; a tool call runs only when
+  `finishReason` is `STOP`; a response without token usage is rejected, because it would bypass
+  the spend ceiling; rate-limit waits over 60 s end the turn with RATE_LIMITED.
 
 ### Tools (all read-only, executed by trusted code)
 

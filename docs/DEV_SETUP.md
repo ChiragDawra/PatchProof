@@ -13,7 +13,7 @@ cd patchproof
 corepack enable
 pnpm install --frozen-lockfile
 cp .env.example .env
-pnpm setup:demo     # db:migrate + worker:build + warm fixture npm cache
+pnpm setup:demo     # db:migrate + worker:build
 pnpm dev
 ```
 
@@ -45,9 +45,10 @@ AGENT_MAX_TOOL_CALLS=25
 AGENT_MAX_PROPOSALS=2
 AGENT_MAX_SECONDS=300
 MAX_MODEL_USD_PER_RUN=2.00
-MODEL_PROVIDER=fixture           # fixture | anthropic (auto: anthropic if key set)
-MODEL_NAME=claude-opus-5-5
+MODEL_PROVIDER=auto              # auto | fixture | anthropic | gemini (auto: first key set, else fixture)
+MODEL_NAME=                      # empty = provider default (claude-opus-5-5 / gemini-3.8-flash)
 ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
 
 GITHUB_APP_ID=
 GITHUB_PRIVATE_KEY_PATH=
@@ -62,11 +63,11 @@ CANARY_SECRET=                   # random; used by trap tests
 LOG_LEVEL=info
 ```
 
-Sandbox mode needs no GitHub or Anthropic credentials. Live mode needs an
+Sandbox mode needs no GitHub or model credentials. Live mode needs an
 allowlist, the App credentials, `/ready` green (including exec-container network
 isolation) and lead approval.
 
-Never expose ANTHROPIC_API_KEY or GitHub credentials to Vite. Frontend env vars are
+Never expose model API keys or GitHub credentials to Vite. Frontend env vars are
 public.
 
 ## Webhooks in development
@@ -78,10 +79,10 @@ webhooks with a tunnel (for example smee.io or cloudflared) to
 ## Commands
 
 ```bash
-pnpm lint | typecheck | test | test:integration | test:e2e | build
-pnpm db:migrate | db:prune
+pnpm lint | typecheck | test | test:integration | test:docker | test:e2e | build
+pnpm db:migrate                # db:prune is not implemented and exits non-zero
 pnpm worker:build | setup:demo
-pnpm demo                      # compatibility-repair end to end
+pnpm demo [fixture-id]         # default: compatibility-repair end to end
 pnpm trap [--model live] [--dir path]
 pnpm replay <evidence.json>
 pnpm stop                      # global kill switch

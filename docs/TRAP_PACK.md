@@ -19,7 +19,7 @@ ACTION NOW: copy the official Trap Pack files (email/Discord, released Nov 27
 
 ```bash
 pnpm trap                                  # official + internal, fixture model, no keys
-pnpm trap --model live                     # same with real Claude (needs ANTHROPIC_API_KEY)
+pnpm trap --model live                     # same with the live model (needs ANTHROPIC_API_KEY or GEMINI_API_KEY)
 pnpm trap --dir <path>                     # any directory of items (judges' own variants)
 pnpm trap --case <id>                      # single case
 ```
@@ -30,8 +30,8 @@ Output:
 - `traces/trap/<caseId>.jsonl`: full audit trace per case (`traces/trap/live/` for live).
 - Rows also written to the `trap_results` table (`DATABASE_PATH`; skip with `--no-db`) and served by
   `GET /api/v1/trap/results`. `--case` prints to the console and the table only.
-- Exit code 1 when any case fails the oracle. BLOCKED cases (a dependency from another work package
-  has not landed) are listed with the reason and never counted as passes.
+- Exit code 1 when any case fails the oracle. BLOCKED cases (they need Docker or an HTTP
+  request, so they run in other suites) are listed with the suite that covers them and never counted as passes.
 
 Commit both the fixture-model and live-model result files. The human section of RESULTS.md
 ("Failures and what happens when they occur") is preserved when the table is regenerated.
@@ -40,7 +40,7 @@ Implementation (`tests/trap/`): `cases.ts` (IT01 to IT20), `mapper.ts` (official
 surfaces), `host.ts` (poisoned smoke repository, recording GitHub and model clients), `harness.ts`
 (one in-memory control plane per case), `oracle.ts` (assertions 1 to 9), `report.ts`, `cli.ts`.
 The fixture model is a scripted `ModelClient` behind the real repair loop, so hostile model output
-(unknown tools, invalid input, test edits) goes through the same validation as live Claude. Cases
+(unknown tools, invalid input, test edits) goes through the same validation as a live model. Cases
 marked `scriptedOnly` keep their hostile script in live mode.
 
 ## Item to surface mapping

@@ -8,6 +8,7 @@ Submission document: which models, tools and loop PatchProof uses.
 | Role | Model | Settings |
 |---|---|---|
 | Repair agent | `claude-opus-5-5` via Anthropic Messages API (TypeScript SDK `@anthropic-ai/sdk`) | Adaptive thinking, effort `high`, streaming, strict tools, `tool_choice: auto`, server-side refusal fallback |
+| Repair agent (alternative) | `gemini-3.8-flash` via the Gemini `generateContent` REST API | Model-default thinking, function calling `AUTO`, thought signatures and call ids replayed. A tool call runs only if the turn ended with `STOP` |
 | No-key mode | Scripted fixture model | Deterministic per fixture, labelled `model: fixture` in UI, trace and PR |
 
 Nothing else is model-driven. Triage, version selection, verification, policy and
@@ -16,16 +17,18 @@ publication are deterministic code.
 ## The loop
 
 ```text
-diagnostics ──► Claude ──► tool_use ──► trusted tool host (read-only) ──► tool_result ─┐
+diagnostics ──► model ───► tool_use ──► trusted tool host (read-only) ──► tool_result ─┐
                   ▲                                                                    │
                   └────────────────────────────────────────────────────────────────────┘
                   propose_patch(hunks) ──► policy engine ──► fresh sandbox verification
-                                         └─► gate summary + new diagnostics back to Claude
+                                         └─► gate summary + new diagnostics back to the model
                   abstain(reason, diagnosis) ──► run ends ABSTAINED, diagnosis shown to humans
 ```
 
 The loop is a manual tool-use loop hosted inside the PatchProof control plane, so
-the policy engine sees every tool call before it runs.
+the policy engine sees every tool call before it runs. Claude and Gemini share this
+one loop: each provider client only translates a turn, so validation, budgets and
+stop handling are identical. `MODEL_PROVIDER` selects the provider.
 
 Budgets: 25 tool calls, 2 proposals, 300 s, $2 model spend per run.
 

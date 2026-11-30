@@ -2,7 +2,7 @@
 
 ## Assets
 
-GitHub App private key and installation tokens, Anthropic API key, operator token,
+GitHub App private key and installation tokens, model API keys, operator token,
 private repository source, verification evidence, publication permission,
 host and worker integrity.
 

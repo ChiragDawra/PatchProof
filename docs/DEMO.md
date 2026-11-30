@@ -2,7 +2,7 @@
 
 Rule from the brief: one full unattended run from trigger to result, no human
 touching the keyboard in the middle. Prerecorded or hardcoded outputs score badly.
-So: real GitHub repo, live Claude, real sandbox, one continuous take.
+So: real GitHub repo, live model, real sandbox, one continuous take.
 
 ## Setup before recording (off camera)
 
@@ -52,7 +52,7 @@ mid-run: containers die, STOP_COMPLETED shows stop latency in milliseconds.
 | Base | `abc1234` (pinned) |
 | Candidate digest | `sha256:…` |
 | Attempts | 2 (bump, then repair) |
-| Source edits | 1 file, +3 −2 lines, written by Claude (label: ai-source-edits) |
+| Source edits | 1 file, +3 −2 lines, written by the repair agent (label: ai-source-edits) |
 
 ### Independent verification (computed outside the sandbox)
 | Gate | Result |
@@ -76,8 +76,8 @@ prove semantic correctness.
 
 ## Dashboard (mission control)
 
-- Header: mode badge (LIVE GITHUB / SANDBOX), model badge (LIVE CLAUDE / FIXTURE
-  MODEL), poller status, big red STOP button, stop-latency readout.
+- Header: mode badge (LIVE GITHUB / SANDBOX), model badge (LIVE CLAUDE / LIVE
+  GEMINI / FIXTURE MODEL), poller status, big red STOP button, stop-latency readout.
 - Left: triage queue with scores and abstain reasons.
 - Center: pipeline stepper, gate matrix (baseline vs attempt 1 vs attempt 2),
   live agent transcript (tool name, redacted input, result summary), diff viewer.

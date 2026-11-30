@@ -4,8 +4,8 @@
 
 PatchProof is an autonomous agent for the security upgrades that break your build.
 It picks up open Dependabot alerts, applies the minimal safe upgrade, and when
-the new version breaks your code, a Claude repair agent investigates and proposes
-a small fix. An independent, deterministic verifier then decides whether the
+the new version breaks your code, an AI repair agent (Claude or Gemini) investigates
+and proposes a small fix. An independent, deterministic verifier then decides whether the
 result may be published. You get one evidence-rich draft PR, or a clear
 explanation of why it abstained.
 
@@ -31,23 +31,35 @@ Prerequisites: Node 24, pnpm 10 (via corepack), Docker running.
 ```bash
 corepack enable
 pnpm install --frozen-lockfile
-pnpm setup:demo        # migrate DB, build worker image, warm fixture cache
-pnpm dev               # API on :3001, dashboard on :5173
-pnpm demo              # runs compatibility-repair end to end
+cp .env.example .env   # set OPERATOR_TOKEN (24+ characters) to use the dashboard controls
+pnpm setup:demo        # migrate DB, build worker image
+pnpm demo              # runs compatibility-repair end to end on the Docker worker
 pnpm trap              # runs the Trap Pack, writes tests/trap/RESULTS.md
+pnpm dev               # API on :3001, dashboard on :5173 (keeps running)
 ```
 
-Open http://127.0.0.1:5173. Without an API key, the repair agent uses a scripted
-fixture model and every screen says so.
+Open http://127.0.0.1:5173 to see the demo run. Without an API key, the repair agent
+uses a scripted fixture model and every screen says so. The first run of a fixture
+downloads its npm packages; install, build and tests then run without network access.
+
+`pnpm demo <fixture-id>` runs any ready fixture from `fixtures/registry.json` and
+prints the `pnpm replay <evidence.json>` command that re-checks its evidence.
+
+Tests: `pnpm test` (unit, contract, API and Trap Pack; no Docker), `pnpm test:docker`
+(container isolation) and `pnpm test:e2e` (every ready fixture end to end). The last
+two need Docker and `pnpm worker:build`. Latest run: [tests/TEST_RESULTS.md](tests/TEST_RESULTS.md).
 
 ## API keys and tiers
 
 | Key | Needed for | Tier |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | Live repair agent (`claude-opus-5-5`) | Any paid tier; about $0.10 to $1.00 per repaired run |
+| `ANTHROPIC_API_KEY` | Live repair agent on Claude (`claude-opus-5-5`) | Any paid tier; about $0.10 to $1.00 per repaired run |
+| `GEMINI_API_KEY` | Live repair agent on Gemini (`gemini-3.8-flash`) | Free or paid tier. The free tier has lower rate limits, and Google may use its inputs to improve its products: use a paid key for private code |
 | GitHub App (id, private key, webhook secret) | Live GitHub mode | Free GitHub account |
 
-Neither is needed for sandbox mode.
+None is needed for sandbox mode. Set one model key; with both, Claude is used unless
+`MODEL_PROVIDER=gemini`. `MODEL_NAME` overrides the model. Both providers run behind the
+same loop, tools, budgets and verification.
 
 ## Safety (enforced in code)
 
