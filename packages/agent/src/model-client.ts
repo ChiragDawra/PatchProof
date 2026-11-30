@@ -60,6 +60,12 @@ const PRICING: Record<string, readonly [number, number, number]> = {
   "claude-sonnet-5-5": [2, 10, 0.1],
   "claude-fable-5-2": [8, 40, 0.2],
   "claude-haiku-5-5": [0.1, 0.5, 0.01],
+  // Gemini: the rate after launch promotions end (3.8 Flash on 2027-01-01, Carbon on 2026-12-01), so
+  // the estimate never falls below the bill. Unknown models use the Opus row, the highest Gemini rate here.
+  "gemini-3.8-flash": [1.5, 7.5, 0.15],
+  "gemini-4-hydrogen": [1.5, 7.5, 0.075],
+  "gemini-4-neon": [3, 15, 0.15],
+  "gemini-4-carbon": [4, 20, 0.2],
 };
 
 export function estimateCostUsd(

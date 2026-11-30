@@ -5,6 +5,7 @@ const SECRET_PATTERNS: ReadonlyArray<{ id: string; pattern: RegExp; keepGroup?: 
   { id: "github_token", pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b/g },
   { id: "anthropic_key", pattern: /\bsk-ant-[A-Za-z0-9_-]{20,}/g },
   { id: "api_key", pattern: /\bsk-[A-Za-z0-9_-]{20,}/g },
+  { id: "google_api_key", pattern: /\bAIza[A-Za-z0-9_-]{35}/g },
   { id: "aws_access_key", pattern: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { id: "slack_token", pattern: /\bxox[abprs]-[A-Za-z0-9-]{10,}/g },
   { id: "jwt", pattern: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },

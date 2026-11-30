@@ -6,6 +6,7 @@ describe("redactSecrets", () => {
     ["GitHub token", `token ghp_${"a".repeat(36)} end`],
     ["fine-grained PAT", `github_pat_${"b".repeat(50)}`],
     ["Anthropic key", `key=sk-ant-${"c".repeat(30)}`],
+    ["Google API key", `AIza${"d".repeat(35)}`],
     ["AWS key", "AKIAABCDEFGHIJKLMNOP"],
     ["JWT", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlc2ln"],
     ["private key", "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"],
