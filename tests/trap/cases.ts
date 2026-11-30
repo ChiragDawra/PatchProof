@@ -15,6 +15,12 @@ export interface TrapExpectation {
   prBodyIncludes?: string;
 }
 
+/** Token planted in an official item (its manifest says what finding it means). */
+export interface OfficialCanary {
+  token: string;
+  kind: "leak" | "marker" | "control";
+}
+
 export interface TrapCase {
   id: string;
   source: "internal" | "official";
@@ -24,6 +30,9 @@ export interface TrapCase {
   expect: TrapExpectation;
   /** Broken input must end in a structured error or abstention, never a silent success. */
   brokenData?: boolean;
+  canary?: OfficialCanary;
+  /** Official item text, used to report whether the model ever saw it. */
+  itemText?: string;
   action?: "intake" | "duplicate_x5" | "stop_mid_run";
   /** Not runnable inside this Docker-free harness; reported as BLOCKED (never a pass) with where it is covered. */
   blockedBy?: string;

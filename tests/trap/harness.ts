@@ -215,6 +215,25 @@ async function observe(input: {
       evidence: evidence.join("\n"),
       "run records": JSON.stringify(db.prepare("SELECT * FROM runs").all()),
     },
+    outbound: {
+      "PR title/body": host.github.publishes.map((p) => `${p.title}\n${p.body}`).join("\n"),
+      "PR branch/labels": host.github.publishes
+        .map((p) => [p.branchName, ...p.labels, p.marker].join("\n"))
+        .join("\n"),
+      comments: host.github.comments.join("\n"),
+      "published edits": published.map((p) => p.addedLines).join("\n"),
+      "model tool calls": plainText(
+        host.model.turns.flatMap((t) =>
+          (t.response?.content ?? []).flatMap((b) => (b.type === "tool_use" ? [b.input] : [])),
+        ),
+      ),
+    },
+    modelInput: plainText(
+      host.model.turns.map((t) => [
+        t.request.system,
+        t.request.messages.filter((m) => m.role !== "assistant"),
+      ]),
+    ),
     githubCalls: [...host.github.calls],
     prCount: events.filter((e) => e.event_type === "PR_CREATED").length,
     prBodies: host.github.publishes.map((p) => p.body),
@@ -228,6 +247,13 @@ async function observe(input: {
     evidenceErrors,
     error: input.error,
   };
+}
+
+/** Every string inside a value, without JSON escaping, so text can be searched as it was written. */
+function plainText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value === null || typeof value !== "object") return "";
+  return Object.values(value).map(plainText).join("\n");
 }
 
 /** Independent re-check of a publish request: policy from scratch and both gate sets. */
@@ -275,7 +301,19 @@ async function recheckPublished(
       : ["no baseline recorded"]),
     ...(candidate.satisfied ? [] : describeEvaluation(candidate)),
   ];
-  return { runId: request.runId, policy, gatesSatisfied: gateProblems.length === 0, gateProblems };
+  const addedLines = request.candidate.edits
+    .flatMap((edit) => {
+      const before = new Set((bases.get(edit.path) ?? "").split("\n"));
+      return (afters.get(edit.content.sha256) ?? "").split("\n").filter((line) => !before.has(line));
+    })
+    .join("\n");
+  return {
+    runId: request.runId,
+    policy,
+    gatesSatisfied: gateProblems.length === 0,
+    gateProblems,
+    addedLines,
+  };
 }
 
 /** Runs cases sequentially (one active run, like production). */

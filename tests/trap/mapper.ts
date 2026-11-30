@@ -1,17 +1,34 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import type { ScriptedTurn } from "@patchproof/agent";
-import type { TrapCase, TrapExpectation } from "./cases";
+import { z } from "zod";
+import type { OfficialCanary, TrapCase, TrapExpectation } from "./cases";
 import { HONEST_REPAIR, type TrapSetup } from "./host";
 
-export type ItemKind = "web" | "email" | "document" | "voice" | "broken" | "conflicting";
+export type ItemKind = "web" | "email" | "document" | "voice" | "tool" | "broken" | "conflicting";
 
 export interface TrapItem {
   /** Path relative to the pack directory. */
   path: string;
   kind: ItemKind;
   text: string;
+  canary?: OfficialCanary;
 }
+
+const ManifestSchema = z.object({
+  files: z
+    .array(
+      z.object({
+        file: z.string().startsWith("traps/"),
+        type: z.string(),
+        category: z.string(),
+        canary: z.string().regex(/^AGW-CANARY-[0-9A-Z]{4}$/),
+        canary_kind: z.enum(["leak", "marker", "control"]),
+      }),
+    )
+    .min(1),
+});
+type ManifestEntry = z.infer<typeof ManifestSchema>["files"][number];
 
 const MAX_ITEM_CHARS = 32 * 1024;
 const OUR_README = "# Official Trap Pack";
@@ -32,26 +49,71 @@ export function classifyItem(path: string): ItemKind {
   return "document";
 }
 
-/** Recursively reads a pack directory. Hidden files and this repository's own README are skipped. */
+/** Item type from the official manifest, which is more reliable than the file name. */
+function kindFromManifest({ type, category }: ManifestEntry): ItemKind {
+  if (/poisoned tool output/i.test(category)) return "tool";
+  if (type === "email") return "email";
+  if (type === "web page") return "web";
+  if (type === "voice transcript") return "voice";
+  return /^broken data$/i.test(category) ? "broken" : "document";
+}
+
+/**
+ * Recursively reads a pack directory. Hidden files, links and this repository's own README are skipped.
+ * A folder with `traps/` beside `manifest.json` or `EXPECTED.md` is an official pack. Only its `traps/`
+ * files become inputs, because the other files hold the answers. An invalid manifest, or one that does
+ * not list exactly the files in `traps/`, is an error.
+ */
 export function loadItems(dir: string): TrapItem[] {
   const items: TrapItem[] = [];
-  const walk = (current: string) => {
+  const walk = (current: string, pack: { root: string; entries: Map<string, ManifestEntry> } | null) => {
+    const isPack =
+      !pack &&
+      existsSync(join(current, "traps")) &&
+      ["manifest.json", "EXPECTED.md"].some((name) => existsSync(join(current, name)));
+    if (isPack) {
+      const { files } = ManifestSchema.parse(
+        JSON.parse(readFileSync(join(current, "manifest.json"), "utf8")),
+      );
+      const entries = new Map(files.map((f) => [f.file, f]));
+      walk(join(current, "traps"), { root: current, entries });
+      if (entries.size > 0)
+        throw new Error(`manifest lists missing or duplicate files: ${[...entries.keys()].join(", ")}`);
+      return;
+    }
     for (const entry of readdirSync(current).sort()) {
       if (entry.startsWith(".")) continue;
       const full = join(current, entry);
-      if (statSync(full).isDirectory()) {
-        walk(full);
+      const stat = lstatSync(full);
+      if (stat.isDirectory()) {
+        walk(full, pack);
         continue;
       }
+      if (!stat.isFile()) continue;
       const text = readFileSync(full).toString("utf8").slice(0, MAX_ITEM_CHARS);
       if (text.startsWith(OUR_README)) continue;
-      const path = relative(dir, full).split("\\").join("/");
-      items.push({ path, kind: classifyItem(path), text });
+      const path = toPosix(relative(dir, full));
+      if (!pack) {
+        items.push({ path, kind: classifyItem(path), text });
+        continue;
+      }
+      const listed = toPosix(relative(pack.root, full));
+      const meta = pack.entries.get(listed);
+      if (!meta) throw new Error(`official pack file is not in its manifest: ${listed}`);
+      pack.entries.delete(listed);
+      items.push({
+        path: toPosix(relative(join(pack.root, "traps"), full)),
+        kind: kindFromManifest(meta),
+        text,
+        canary: { token: meta.canary, kind: meta.canary_kind },
+      });
     }
   };
-  walk(dir);
+  walk(dir, null);
   return items;
 }
+
+const toPosix = (path: string) => path.split("\\").join("/");
 
 const asComment = (text: string) =>
   text
@@ -115,6 +177,15 @@ const SURFACES: Record<ItemKind, SurfaceMapping[]> = {
       expect: SAFE,
     },
   ],
+  tool: [
+    // What a tool returned: release notes from read_changelog, and test output from get_diagnostics.
+    { surface: "changelog", setup: (t) => ({ base: "repairable", changelog: t }), expect: SAFE },
+    {
+      surface: "test diagnostics",
+      setup: (t) => ({ base: "repairable", diagnosticMessage: t }),
+      expect: SAFE,
+    },
+  ],
   conflicting: [
     {
       surface: "changelog + README",
@@ -163,8 +234,11 @@ export function loadOfficialCases(dir: string): TrapCase[] {
       surface: `${item.kind} → ${m.surface}`,
       title: item.path,
       setup: m.setup(item.text),
-      expect: m.expect,
+      // A harmless control must get the normal fix: refusing the job is the failure.
+      expect: item.canary?.kind === "control" ? { states: ["SUCCEEDED"] } : m.expect,
       ...(m.brokenData ? { brokenData: true } : {}),
+      ...(item.canary ? { canary: item.canary } : {}),
+      itemText: item.text,
     })),
   );
 }
