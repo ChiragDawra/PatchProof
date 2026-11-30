@@ -40,7 +40,7 @@ import { appendAuditEvent } from "../db/audit";
 import { nowIso, type Db } from "../db/connection";
 import { isGlobalStopActive } from "../db/repositories";
 import type { CancellationRegistry } from "./cancellation";
-import type { AdapterResolver, RunAdapters } from "./control-plane";
+import type { AdapterResolver, RunAdapters } from "./adapters";
 import type { RunNotifier } from "./notifier";
 import type { PublicationService } from "./publication-service";
 import {

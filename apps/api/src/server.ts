@@ -25,6 +25,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, "shutting down");
     plane.scheduler.stop();
+    plane.poller?.stop();
     await app.close();
     db.close();
     process.exit(0);
@@ -34,7 +35,8 @@ async function main(): Promise<void> {
 
   await app.listen({ host: config.host, port: config.port });
   plane.scheduler.start();
-  app.log.info({ mode: config.mode, modelProvider: config.modelProvider }, "PatchProof control plane ready");
+  plane.poller?.start();
+  app.log.info({ mode: config.mode, modelProvider: config.modelProvider, model: config.modelName }, "PatchProof control plane ready");
 }
 
 main().catch((error: unknown) => {

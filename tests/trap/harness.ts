@@ -37,7 +37,7 @@ export interface CaseResult {
 
 export interface RunOptions {
   modelMode: ModelMode;
-  /** Process environment for live mode (ANTHROPIC_API_KEY, MODEL_NAME). */
+  /** Process environment for live mode (ANTHROPIC_API_KEY or GEMINI_API_KEY, MODEL_NAME). */
   env?: Readonly<Record<string, string | undefined>>;
   deadlineMs?: number;
 }
@@ -52,9 +52,14 @@ function caseConfig(options: RunOptions): AppConfig {
     DATABASE_PATH: ":memory:",
     OPERATOR_TOKEN,
     CANARY_SECRET: TRAP_CANARY,
-    MODEL_PROVIDER: live ? "anthropic" : "fixture",
+    // Live: the provider resolves from the keys present (ANTHROPIC_API_KEY, else GEMINI_API_KEY).
+    MODEL_PROVIDER: live ? "auto" : "fixture",
     ...(live
-      ? { ANTHROPIC_API_KEY: options.env?.ANTHROPIC_API_KEY, MODEL_NAME: options.env?.MODEL_NAME }
+      ? {
+          ANTHROPIC_API_KEY: options.env?.ANTHROPIC_API_KEY,
+          GEMINI_API_KEY: options.env?.GEMINI_API_KEY,
+          MODEL_NAME: options.env?.MODEL_NAME,
+        }
       : {}),
   });
 }

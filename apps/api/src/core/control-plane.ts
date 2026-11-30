@@ -1,17 +1,6 @@
-import {
-  PatchProofError,
-  type ContentStore,
-  type GitHubAdapter,
-  type KnowledgeAdapter,
-  type RepairAgent,
-  type RepoRef,
-  type RunState,
-  type SandboxAdapter,
-} from "@patchproof/contracts";
-import { AnthropicRepairAgent, FixtureRepairAgent } from "@patchproof/agent";
-import { OctokitGitHubAdapter, SandboxGitHubAdapter } from "@patchproof/github";
-import { CassetteKnowledgeAdapter, LiveKnowledgeAdapter } from "@patchproof/knowledge";
-import { DockerSandboxAdapter, SmokeSandboxAdapter } from "@patchproof/sandbox";
+import { PatchProofError, type ContentStore, type RunState } from "@patchproof/contracts";
+import { AlertPoller } from "@patchproof/github";
+import type { WorkerReadinessResult } from "@patchproof/sandbox";
 import type { AppConfig } from "../config";
 import { appendAuditEvent } from "../db/audit";
 import type { Db } from "../db/connection";
@@ -22,113 +11,17 @@ import { RunNotifier } from "./notifier";
 import { Orchestrator } from "./orchestrator";
 import { PublicationService } from "./publication-service";
 import { RunService } from "./run-service";
-import { loadRepo, loadRun, RunCursor, updateRunFields } from "./run-store";
 import {
-  SANDBOX_SCENARIOS,
-  scenarioAlert,
-  scenarioBaseSha,
-  scenarioTriage,
-  scenarioVulns,
-} from "./sandbox-scenarios";
+  LiveAdapterResolver,
+  SandboxAdapterResolver,
+  secretValues,
+  type AdapterResolver,
+} from "./adapters";
+import { loadRepo, loadRun, RunCursor, updateRunFields } from "./run-store";
 import { Scheduler } from "./scheduler";
 
-export interface RunAdapters {
-  sandbox: SandboxAdapter;
-  github: GitHubAdapter;
-  knowledge: KnowledgeAdapter;
-  agent: RepairAgent;
-  editableRoots: string[];
-}
-
-export interface AdapterResolver {
-  forRepo(repo: RepoRef): RunAdapters;
-}
-
-const EDITABLE_ROOTS = ["src", "lib"];
-
-function liveOrFixtureAgent(config: AppConfig, fallback: () => RepairAgent): RepairAgent {
-  if (config.modelProvider !== "anthropic") return fallback();
-  return new AnthropicRepairAgent({
-    model: config.raw.MODEL_NAME,
-    apiKey: config.raw.ANTHROPIC_API_KEY,
-    maxUsd: config.raw.MAX_MODEL_USD_PER_RUN,
-  });
-}
-
-/** Sandbox mode: registered scenarios with SMOKE verification and simulated GitHub. */
-export class SandboxAdapterResolver implements AdapterResolver {
-  private readonly cache = new Map<string, RunAdapters>();
-
-  constructor(
-    private readonly config: AppConfig,
-    private readonly store: ContentStore,
-  ) {}
-
-  forRepo(repo: RepoRef): RunAdapters {
-    if (!repo.providerRepoId.startsWith("fixture:")) {
-      throw new PatchProofError("UNSUPPORTED_REPO", "sandbox mode only runs registered fixtures");
-    }
-    const id = repo.providerRepoId.slice("fixture:".length);
-    const cached = this.cache.get(id);
-    if (cached) return cached;
-    const scenario = SANDBOX_SCENARIOS[id];
-    if (!scenario) throw new PatchProofError("NOT_FOUND", `unknown fixture ${id}`);
-
-    const adapters: RunAdapters = {
-      sandbox: new SmokeSandboxAdapter({ scenario: scenario.smoke, packageName: scenario.packageName, store: this.store }),
-      github: new SandboxGitHubAdapter({
-        baseSha: scenarioBaseSha(scenario),
-        alerts: [scenarioAlert(scenario)],
-        ...(scenario.faults ? { faults: scenario.faults } : {}),
-      }),
-      knowledge: new CassetteKnowledgeAdapter({
-        recordedAt: "2026-11-28T00:00:00.000Z",
-        vulns: scenarioVulns(scenario),
-        packuments: {},
-        docs: {},
-        changelogs: {
-          [`${scenario.packageName}@1.0.0..2.0.0`]: "2.0.0 (synthetic): format() was renamed to formatDate().",
-        },
-        triage: scenarioTriage(scenario),
-      }),
-      agent: liveOrFixtureAgent(
-        this.config,
-        () =>
-          new FixtureRepairAgent(
-            scenario.agentScript ?? { steps: [], final: { kind: "abstain", diagnosis: "No fixture repair script for this scenario." } },
-          ),
-      ),
-      editableRoots: EDITABLE_ROOTS,
-    };
-    this.cache.set(id, adapters);
-    return adapters;
-  }
-}
-
-/** GitHub mode: real adapters. Until their work packages land they fail closed with NOT_IMPLEMENTED. */
-export class LiveAdapterResolver implements AdapterResolver {
-  constructor(private readonly config: AppConfig) {}
-
-  forRepo(_repo: RepoRef): RunAdapters {
-    const raw = this.config.raw;
-    return {
-      sandbox: new DockerSandboxAdapter({
-        workerImage: raw.WORKER_IMAGE,
-        memoryMb: raw.WORKER_MEMORY_MB,
-        cpus: raw.WORKER_CPU,
-        pidsLimit: raw.WORKER_PIDS,
-        commandTimeoutSeconds: raw.WORKER_TIMEOUT_SECONDS,
-        installScriptAllowlist: raw.INSTALL_SCRIPT_ALLOWLIST,
-      }),
-      github: new OctokitGitHubAdapter(),
-      knowledge: new LiveKnowledgeAdapter(),
-      agent: liveOrFixtureAgent(this.config, () => {
-        throw new PatchProofError("MODEL_UNAVAILABLE", "github mode requires ANTHROPIC_API_KEY for repairs");
-      }),
-      editableRoots: EDITABLE_ROOTS,
-    };
-  }
-}
+export type { AdapterResolver, RunAdapters } from "./adapters";
+export { LiveAdapterResolver, SandboxAdapterResolver } from "./adapters";
 
 export interface StopResult {
   stopped: true;
@@ -259,6 +152,10 @@ export interface ControlPlane {
   notifier: RunNotifier;
   resolver: AdapterResolver;
   contentStore: ContentStore;
+  /** GitHub mode with POLLER_ENABLED: started by the server, never by tests. */
+  poller: AlertPoller | null;
+  /** Docker worker readiness for /ready; null when this resolver has no worker. */
+  checkWorker(signal: AbortSignal): Promise<WorkerReadinessResult> | null;
 }
 
 export function createControlPlane(options: {
@@ -274,20 +171,42 @@ export function createControlPlane(options: {
     (config.databasePath === ":memory:" ? new MemoryContentStore() : new FileContentStore(config.artifactDir));
   const resolver =
     options.resolver ??
-    (config.mode === "sandbox" ? new SandboxAdapterResolver(config, contentStore) : new LiveAdapterResolver(config));
+    (config.mode === "sandbox"
+      ? new SandboxAdapterResolver(config, contentStore)
+      : new LiveAdapterResolver(config, contentStore, {
+          onCall: (call) => appendAuditEvent(db, { runId: null, type: "GITHUB_CALL", actor: "github", payload: { ...call } }),
+          onDenied: (call) =>
+            appendAuditEvent(db, { runId: null, type: "GITHUB_CALL_DENIED", actor: "github", payload: { ...call, reason: call.reason.slice(0, 512) } }),
+        }));
   const notifier = new RunNotifier();
   const cancellation = new CancellationRegistry();
-  const knownSecrets = [config.raw.ANTHROPIC_API_KEY, config.raw.OPERATOR_TOKEN, config.raw.GITHUB_WEBHOOK_SECRET, config.raw.CANARY_SECRET].filter(
-    (s) => s.length >= 8,
-  );
+  const knownSecrets = secretValues(config);
 
   // The run service is created before the scheduler; it kicks the scheduler once one exists.
   const late: { scheduler?: Scheduler } = {};
-  const runs = new RunService({ db, resolver, notifier, onQueued: () => late.scheduler?.kick() });
+  const runs = new RunService({
+    db,
+    resolver,
+    notifier,
+    ...(resolver instanceof SandboxAdapterResolver ? { fixtures: resolver.catalog } : {}),
+    onQueued: () => late.scheduler?.kick(),
+  });
   const publication = new PublicationService({ db, config, onSuperseded: (runId) => runs.requeueSuperseded(runId) });
   const orchestrator = new Orchestrator({ db, config, resolver, contentStore, notifier, cancellation, publication, knownSecrets });
   const scheduler = new Scheduler({ db, orchestrator, ...(options.schedulerIntervalMs ? { intervalMs: options.schedulerIntervalMs } : {}) });
   late.scheduler = scheduler;
   const stop = new StopService({ db, cancellation, scheduler, resolver, notifier });
-  return { runs, orchestrator, scheduler, stop, notifier, resolver, contentStore };
+  const poller =
+    resolver instanceof LiveAdapterResolver && config.raw.POLLER_ENABLED
+      ? new AlertPoller({
+          listRepos: (signal) => resolver.github.allowedRepositories(signal),
+          listOpenAlerts: (repo, signal) => resolver.github.listOpenAlerts(repo, signal),
+          onAlert: (alert) => runs.intake(alert),
+          isStopped: () => isGlobalStopActive(db),
+          intervalMs: config.raw.POLL_INTERVAL_SECONDS * 1000,
+        })
+      : null;
+  const worker = resolver instanceof LiveAdapterResolver || resolver instanceof SandboxAdapterResolver ? resolver.worker : null;
+  const checkWorker = (signal: AbortSignal) => worker?.checkReadiness(signal) ?? null;
+  return { runs, orchestrator, scheduler, stop, notifier, resolver, contentStore, poller, checkWorker };
 }

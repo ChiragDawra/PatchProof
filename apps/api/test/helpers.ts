@@ -1,6 +1,7 @@
 import { PatchProofError, type SandboxAdapter } from "@patchproof/contracts";
 import { loadConfig, type AppConfig } from "../src/config";
-import { createControlPlane, SandboxAdapterResolver, type AdapterResolver, type ControlPlane, type RunAdapters } from "../src/core/control-plane";
+import { SandboxAdapterResolver, type AdapterResolver, type RunAdapters } from "../src/core/adapters";
+import { createControlPlane, type ControlPlane } from "../src/core/control-plane";
 import { MemoryContentStore } from "../src/core/content-store";
 import { openDatabase, type Db } from "../src/db/connection";
 import { runMigrations } from "../src/db/migrate";

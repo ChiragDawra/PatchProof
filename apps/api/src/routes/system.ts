@@ -21,9 +21,11 @@ export function registerSystemRoutes(app: FastifyInstance, deps: Deps): void {
     globalStop: plane.stop.isStopped(),
     mode: config.mode,
     modelProvider: config.modelProvider,
+    modelName: config.modelName,
     activeRuns: plane.stop.activeRunIds(),
     queuedRuns: (db.prepare("SELECT COUNT(*) AS n FROM runs WHERE state = 'QUEUED'").get() as { n: number }).n,
     lastStop: lastStop(db),
+    poller: plane.poller?.status() ?? null,
   }));
 
   // Kill switch: answers only after every active run has been aborted and containers killed.

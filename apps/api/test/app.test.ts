@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app";
 import { CSRF_HEADER } from "../src/auth";
@@ -6,18 +10,36 @@ import { loadConfig } from "../src/config";
 import { openDatabase, type Db } from "../src/db/connection";
 import { runMigrations } from "../src/db/migrate";
 import { saveTrapSuite } from "../src/db/trap-results";
+import { createControlPlane } from "../src/core/control-plane";
+import type { WorkerReadinessResult } from "@patchproof/sandbox";
 
 const TOKEN = "test-operator-token-0123456789";
 let app: FastifyInstance | undefined;
 let db: Db | undefined;
 
-async function setup(env: Record<string, string> = {}): Promise<FastifyInstance> {
+async function setup(
+  env: Record<string, string> = {},
+  worker?: Partial<WorkerReadinessResult>,
+): Promise<FastifyInstance> {
   const config = loadConfig({ OPERATOR_TOKEN: TOKEN, DATABASE_PATH: ":memory:", ...env });
   db = openDatabase(":memory:");
   runMigrations(db);
-  app = await buildApp({ config, db, logger: false });
+  const plane = createControlPlane({ config, db });
+  if (worker) plane.checkWorker = async () => ({ ...NOT_READY, ...worker });
+  app = await buildApp({ config, db, plane, logger: false });
   return app;
 }
+
+const NOT_READY: WorkerReadinessResult = {
+  ready: false,
+  dockerAvailable: false,
+  imagePresent: false,
+  networkIsolated: false,
+  workerImageDigest: "",
+  nodeVersion: "",
+  npmVersion: "",
+  error: "docker daemon not running",
+};
 
 async function login(server: FastifyInstance): Promise<string> {
   const res = await server.inject({ method: "POST", url: "/api/v1/auth/session", payload: { token: TOKEN } });
@@ -45,10 +67,23 @@ describe("health", () => {
   });
 
   it("reports readiness without claiming verification capability", async () => {
-    const server = await setup();
+    const server = await setup({}, NOT_READY);
     const res = await server.inject({ method: "GET", url: "/api/v1/ready" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ ready: true, canVerify: false, modelProvider: "fixture" });
+    expect(res.json()).toMatchObject({
+      ready: true,
+      canVerify: false,
+      modelProvider: "fixture",
+      checks: { worker: "error" },
+      workerError: "docker daemon not running",
+    });
+  });
+
+  it("claims verification only with a ready, network-isolated worker", async () => {
+    const server = await setup({}, { ready: true, dockerAvailable: true, imagePresent: true, networkIsolated: true });
+    const res = await server.inject({ method: "GET", url: "/api/v1/ready" });
+    expect(res.json()).toMatchObject({ canVerify: true, checks: { worker: "ok" } });
+    expect(res.json()).not.toHaveProperty("workerError");
   });
 });
 
@@ -59,13 +94,6 @@ describe("error envelope", () => {
     expect(res.statusCode).toBe(404);
     expect(res.json().error).toMatchObject({ code: "NOT_FOUND" });
     expect(res.json().error.requestId).toBeTruthy();
-  });
-
-  it("answers unimplemented routes with 501 instead of fake data", async () => {
-    const server = await setup();
-    const res = await server.inject({ method: "POST", url: "/api/v1/webhooks/github", payload: {} });
-    expect(res.statusCode).toBe(501);
-    expect(res.json().error.code).toBe("NOT_IMPLEMENTED");
   });
 
   it("serves the latest complete Trap Pack suite", async () => {
@@ -122,10 +150,15 @@ describe("operator authentication", () => {
   });
 
   it("requires a session for reads in github mode", async () => {
+    // The live GitHub adapter loads the App key at startup, so it must be a real PEM file.
+    const dir = mkdtempSync(join(tmpdir(), "pp-app-key-"));
+    const keyPath = join(dir, "app.pem");
+    writeFileSync(keyPath, generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs1", format: "pem" }));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const server = await setup({
       APP_MODE: "github",
       GITHUB_APP_ID: "1",
-      GITHUB_PRIVATE_KEY_PATH: "/tmp/does-not-matter.pem",
+      GITHUB_PRIVATE_KEY_PATH: keyPath,
       GITHUB_WEBHOOK_SECRET: "a-webhook-secret-of-sufficient-length",
       GITHUB_ALLOWED_REPOS: "owner/repo",
     });

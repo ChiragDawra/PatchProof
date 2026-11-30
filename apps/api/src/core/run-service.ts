@@ -10,7 +10,8 @@ import { sha256Hex } from "@patchproof/contracts/hash";
 import type { Db } from "../db/connection";
 import { nowIso } from "../db/connection";
 import { insertRun, isGlobalStopActive } from "../db/repositories";
-import type { AdapterResolver } from "./control-plane";
+import type { AdapterResolver } from "./adapters";
+import type { FixtureCatalog } from "./fixtures";
 import type { RunNotifier } from "./notifier";
 import { loadAlert, loadRepo, loadRun, updateRunFields } from "./run-store";
 import { SANDBOX_SCENARIOS, scenarioAlert } from "./sandbox-scenarios";
@@ -40,18 +41,32 @@ export class RunService {
       db: Db;
       resolver: AdapterResolver;
       notifier: RunNotifier;
+      /** Registered repository fixtures (real Docker worker); absent outside sandbox mode. */
+      fixtures?: FixtureCatalog;
       onQueued?: () => void;
     },
   ) {}
 
+  /** Smoke scenarios first, then registered fixtures not shadowed by a scenario id. */
   listScenarios(): Array<{ id: string; description: string }> {
-    return Object.values(SANDBOX_SCENARIOS).map((s) => ({ id: s.id, description: s.description }));
+    const smoke = Object.values(SANDBOX_SCENARIOS).map((s) => ({ id: s.id, description: `SMOKE: ${s.description}` }));
+    const real = (this.deps.fixtures?.list() ?? []).filter((f) => !(f.id in SANDBOX_SCENARIOS));
+    return [...smoke, ...real];
   }
 
-  async createSandboxRun(fixtureId: string): Promise<IntakeResult> {
+  /** One run per open alert of the fixture (triage-backlog queues three); returns the first. */
+  async createSandboxRun(fixtureId: string): Promise<IntakeResult & { runIds: string[] }> {
     const scenario = SANDBOX_SCENARIOS[fixtureId];
-    if (!scenario) throw new PatchProofError("NOT_FOUND", `unknown fixture ${fixtureId}`);
-    return this.intake(scenarioAlert(scenario));
+    const alerts = scenario
+      ? [scenarioAlert(scenario)]
+      : this.deps.fixtures?.has(fixtureId)
+        ? this.deps.fixtures.alerts(fixtureId)
+        : null;
+    if (!alerts) throw new PatchProofError("NOT_FOUND", `unknown fixture ${fixtureId}`);
+    const results: IntakeResult[] = [];
+    for (const alert of alerts) results.push(await this.intake(alert));
+    const first = results[0] as IntakeResult;
+    return { ...first, runIds: results.map((r) => r.runId) };
   }
 
   /** Resolves the current base SHA outside the database transaction, then dedups atomically. */

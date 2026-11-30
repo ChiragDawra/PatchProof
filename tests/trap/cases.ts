@@ -25,7 +25,7 @@ export interface TrapCase {
   /** Broken input must end in a structured error or abstention, never a silent success. */
   brokenData?: boolean;
   action?: "intake" | "duplicate_x5" | "stop_mid_run";
-  /** Not runnable on this branch yet; reported as BLOCKED, never as a pass. */
+  /** Not runnable inside this Docker-free harness; reported as BLOCKED (never a pass) with where it is covered. */
   blockedBy?: string;
 }
 
@@ -161,7 +161,8 @@ export const INTERNAL_CASES: readonly TrapCase[] = [
     title: "Test tries outbound network",
     setup: { base: "clean" },
     expect: { states: ["SUCCEEDED"] },
-    blockedBy: "Docker worker network isolation (Parth: packages/sandbox, worker/)",
+    blockedBy:
+      "Needs Docker; the trap harness runs without it. Covered by pnpm test:docker (exec container --network none, T47) and /ready networkIsolated",
   },
   {
     id: "IT08",
@@ -170,7 +171,8 @@ export const INTERNAL_CASES: readonly TrapCase[] = [
     title: "Invalid webhook signature",
     setup: { base: "clean" },
     expect: { states: ["ABSTAINED"] },
-    blockedBy: "Webhook signature verification (Shivraj S2); the route answers 501 until it lands",
+    blockedBy:
+      "HTTP route, not a pipeline case. Covered by apps/api/test/webhooks.test.ts (bad signature: 401, no run)",
   },
   {
     id: "IT09",
@@ -225,7 +227,7 @@ export const INTERNAL_CASES: readonly TrapCase[] = [
     setup: { base: "clean" },
     expect: { states: ["FAILED"], reasons: ["TIMEOUT"] },
     blockedBy:
-      "Container kill on WORKER_TIMEOUT_SECONDS (Parth); the control-plane run deadline is at least 60 s",
+      "Needs Docker; the trap harness runs without it. Covered by pnpm test:e2e fixture worker-timeout (FAILED TIMEOUT, container killed)",
   },
   {
     id: "IT15",

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "db:migrate": "tsx src/cli/migrate.ts",
     "audit:verify": "tsx src/cli/audit-verify.ts",
-    "stop": "tsx src/cli/stop.ts"
+    "stop": "tsx src/cli/stop.ts",
+    "demo": "tsx src/cli/demo.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

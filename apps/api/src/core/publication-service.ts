@@ -20,7 +20,7 @@ import type { AppConfig } from "../config";
 import { appendAuditEvent } from "../db/audit";
 import { nowIso, type Db } from "../db/connection";
 import { isGlobalStopActive } from "../db/repositories";
-import type { RunAdapters } from "./control-plane";
+import type { RunAdapters } from "./adapters";
 import { buildPrBody, buildPrTitle } from "./pr-body";
 import { insertGateResults, loadRun, type RunCursor } from "./run-store";
 

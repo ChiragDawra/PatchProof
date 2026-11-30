@@ -9,14 +9,15 @@ export function ModeBadges({ status }: { status: SystemStatus | null }) {
       </div>
     );
   const github = status.mode === "github";
-  const live = status.modelProvider === "anthropic";
+  const live = status.modelProvider !== "fixture";
+  const modelLabel = status.modelProvider === "gemini" ? "GEMINI" : "CLAUDE";
   return (
     <div className="badges">
       <span className={github ? "badge badge-live" : "badge badge-warn"}>
         {github ? "LIVE GITHUB" : "SANDBOX · SIMULATED"}
       </span>
       <span className={live ? "badge badge-live" : "badge badge-warn"}>
-        {live ? "LIVE CLAUDE" : "FIXTURE MODEL"}
+        {live ? `LIVE ${modelLabel}${status.modelName ? ` · ${status.modelName}` : ""}` : "FIXTURE MODEL"}
       </span>
       <span className="badge">
         {status.activeRuns.length} active · {status.queuedRuns} queued

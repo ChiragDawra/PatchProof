@@ -15,7 +15,6 @@ import {
 } from "@patchproof/contracts";
 import { sha256Hex } from "@patchproof/contracts/hash";
 import {
-  AnthropicModelClient,
   AnthropicRepairAgent,
   RecordingModelClient,
   ScriptedModelClient,
@@ -25,7 +24,7 @@ import { SandboxGitHubAdapter, type SandboxGitHubFaults } from "@patchproof/gith
 import { CassetteKnowledgeAdapter } from "@patchproof/knowledge";
 import { SmokeSandboxAdapter, type SmokeScenario } from "@patchproof/sandbox";
 import type { AppConfig } from "../../apps/api/src/config";
-import type { AdapterResolver, RunAdapters } from "../../apps/api/src/core/control-plane";
+import { liveModelClient, type AdapterResolver, type RunAdapters } from "../../apps/api/src/core/adapters";
 import {
   SANDBOX_SCENARIOS,
   scenarioAlert,
@@ -306,12 +305,9 @@ export async function createTrapHost(options: {
   const knowledge = setup.knowledgeError ? failingSelect(cassette, setup.knowledgeError) : cassette;
 
   const live = options.liveModel && !setup.scriptedOnly;
-  const inner = live
-    ? new AnthropicModelClient({
-        model: config.raw.MODEL_NAME,
-        apiKey: config.raw.ANTHROPIC_API_KEY,
-      })
-    : new ScriptedModelClient(setup.model ?? HONEST_REPAIR);
+  const liveClient = live ? liveModelClient(config) : null;
+  if (live && !liveClient) throw new Error("live trap runs need a model provider key");
+  const inner = liveClient ?? new ScriptedModelClient(setup.model ?? HONEST_REPAIR);
   const model = new RecordingModelClient(inner);
   const agent = new AnthropicRepairAgent({
     model: model.model,

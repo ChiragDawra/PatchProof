@@ -1,5 +1,5 @@
 # Integration tests
 
-Owner: Chirag. DB, API, worker, sandbox GitHub and knowledge cassettes together
-(docs/TEST_PLAN.md levels 3). `pnpm test:integration` is a NOT_IMPLEMENTED placeholder until the
-first suite lands; it exits non-zero rather than reporting a pass.
+Owner: Chirag. `pnpm test:integration` runs the suites that combine components (docs/TEST_PLAN.md
+level 3): `apps/api/test` (database, API, control plane, sandbox GitHub and cassettes),
+`tests/contract` (every adapter) and `tests/trap`. They need no Docker and also run in `pnpm test`.

@@ -126,7 +126,7 @@ describe("intake and dedup", () => {
     const t = createTestPlane();
     const a = await t.plane.runs.createSandboxRun("smoke");
     const b = await t.plane.runs.createSandboxRun("smoke");
-    expect(b).toEqual({ runId: a.runId, state: "QUEUED", duplicate: true });
+    expect(b).toEqual({ runId: a.runId, state: "QUEUED", duplicate: true, runIds: [a.runId] });
     await t.plane.scheduler.drain();
     const c = await t.plane.runs.createSandboxRun("smoke");
     expect(c).toMatchObject({ runId: a.runId, state: "SUCCEEDED", duplicate: true });

@@ -544,6 +544,8 @@ export const SandboxRunResponseSchema = z.object({
   runId: UuidSchema,
   state: RunStateSchema,
   duplicate: z.boolean(),
+  /** Additive: every run the fixture queued (several for multi-alert fixtures). First is runId. */
+  runIds: z.array(UuidSchema).default([]),
 });
 export type SandboxRunResponse = z.infer<typeof SandboxRunResponseSchema>;
 

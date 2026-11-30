@@ -301,7 +301,10 @@ export async function createAttemptWorkspace(
       await rm(rootDir, { recursive: true, force: true });
     },
     clearOutDir: async () => {
-      await rm(outDir, { recursive: true, force: true });
+      // Empty the directory but keep it: Docker Desktop (macOS) keeps serving a deleted bind-mount
+      // source to new containers, so recreating it makes /out writes fail with ENOENT.
+      await mkdir(outDir, { recursive: true });
+      for (const entry of await readdir(outDir)) await rm(join(outDir, entry), { recursive: true, force: true });
       await mkdir(covDir, { recursive: true });
       await chmod(outDir, 0o777).catch(() => undefined);
       await chmod(covDir, 0o777).catch(() => undefined);

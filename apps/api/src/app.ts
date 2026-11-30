@@ -8,8 +8,8 @@ import type { Db } from "./db/connection";
 import { httpStatusFor, sendError } from "./http-errors";
 import { registerHealthRoutes } from "./routes/health";
 import { registerRunRoutes } from "./routes/runs";
-import { registerStubRoutes } from "./routes/stubs";
 import { registerSystemRoutes } from "./routes/system";
+import { registerWebhookRoutes } from "./routes/webhooks";
 
 export interface BuildAppOptions {
   config: AppConfig;
@@ -60,10 +60,10 @@ export async function buildApp({ config, db, logger = true, plane }: BuildAppOpt
 
   const sessions = new SessionStore();
   await registerAuth(app, config, sessions);
-  registerHealthRoutes(app, { config, db });
+  registerHealthRoutes(app, { config, db, plane: controlPlane });
   registerRunRoutes(app, { config, db, plane: controlPlane, sessions });
   registerSystemRoutes(app, { config, db, plane: controlPlane, sessions });
-  registerStubRoutes(app, { config, sessions });
+  await registerWebhookRoutes(app, { config, plane: controlPlane });
 
   return app;
 }

@@ -14,7 +14,8 @@ import type {
 export interface SystemStatus {
   globalStop: boolean;
   mode: Mode;
-  modelProvider: "fixture" | "anthropic";
+  modelProvider: "fixture" | "anthropic" | "gemini";
+  modelName?: string;
   activeRuns: string[];
   queuedRuns: number;
   lastStop: {

@@ -42,8 +42,8 @@ async function main(): Promise<number> {
     throw new Error("--model must be fixture or live");
 
   loadDotEnv();
-  if (modelMode === "live" && !process.env.ANTHROPIC_API_KEY) {
-    throw new Error("--model live needs ANTHROPIC_API_KEY (in .env or the environment)");
+  if (modelMode === "live" && !process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY) {
+    throw new Error("--model live needs ANTHROPIC_API_KEY or GEMINI_API_KEY (in .env or the environment)");
   }
   const packDir = resolve(values.dir ?? join(REPO_ROOT, "tests/trap/official"));
   if (!existsSync(packDir)) throw new Error(`pack directory not found: ${packDir}`);
