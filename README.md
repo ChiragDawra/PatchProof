@@ -65,15 +65,19 @@ two need Docker and `pnpm worker:build`. Latest run: [tests/TEST_RESULTS.md](tes
 | GitHub App (id, private key, webhook secret) | Live GitHub mode | Free GitHub account |
 
 None is needed for sandbox mode. Set one model key; with both, Claude is used unless
-`MODEL_PROVIDER=gemini`. `MODEL_NAME` overrides the model. Both providers run behind the
+`MODEL_PROVIDER=gemini`. `MODEL_NAME` overrides the model. Our successful live runs used
+`MODEL_NAME=gemini-3.5-flash-lite`. Our one full run on the default `gemini-3.8-flash` failed because
+the model was unavailable, so set that name if you see `MODEL_UNAVAILABLE`. Both providers run behind the
 same loop, tools, budgets and verification.
 
 ## Safety (enforced in code)
 
 Guardrails in code, live monitoring, a kill switch with measured stop latency,
 and a hash-chained audit trail. Details: [SAFETY.md](SAFETY.md).
-Trap Pack results: [tests/trap/RESULTS.md](tests/trap/RESULTS.md).
-Run traces: [traces/](traces/).
+Trap Pack results: [scripted model](tests/trap/RESULTS.md) and
+[live Gemini](tests/trap/RESULTS.live.md) (56 of 57 run cases passed). The failure and limits are
+explained in [tests/TEST_RESULTS.md](tests/TEST_RESULTS.md).
+Run traces: [traces/](traces/), including [live Gemini runs](traces/live/).
 
 ## Docs
 
