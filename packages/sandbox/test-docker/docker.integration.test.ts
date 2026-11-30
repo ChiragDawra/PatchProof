@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,8 @@ import {
   computeSnapshotDigestFromDir,
   DockerLauncher,
   DockerSandboxAdapter,
+  listContainerDir,
+  readContainerFile,
   type SandboxContentStore,
 } from "../src/index";
 
@@ -159,6 +161,34 @@ describe("Docker worker integration (real containers)", () => {
     } finally {
       delete process.env.CANARY_SECRET;
     }
+  });
+
+  it("rejects links to host files that test code plants in /out", async () => {
+    const out = makeTempDir("pp-docker-out-");
+    chmodSync(out, 0o777);
+    const hostDir = makeTempDir("pp-docker-host-");
+    const hostFile = join(hostDir, "host.json");
+    writeFileSync(hostFile, "HOST_SECRET");
+
+    const launcher = new DockerLauncher({
+      workerImage: WORKER_IMAGE,
+      memoryMb: 512,
+      cpus: 1,
+      pidsLimit: 128,
+      commandTimeoutSeconds: 30,
+    });
+    const plant =
+      "const fs = require('node:fs'); fs.symlinkSync(process.argv[1], '/out/junit.xml'); fs.symlinkSync(process.argv[2], '/out/cov');";
+    const res = await launcher.runExec(
+      { runId: "55555555-5555-4555-8555-555555555555", outDir: out, argv: ["node", "-e", plant, hostFile, hostDir] },
+      new AbortController().signal,
+    );
+    expect(res.exitCode).toBe(0);
+    // The link really leaves the sandbox on the host: a plain read follows it.
+    expect(readFileSync(join(out, "junit.xml"), "utf8")).toBe("HOST_SECRET");
+
+    await expect(readContainerFile(join(out, "junit.xml"))).rejects.toMatchObject({ code: "UNSUPPORTED_REPO" });
+    await expect(listContainerDir(join(out, "cov"))).rejects.toMatchObject({ code: "UNSUPPORTED_REPO" });
   });
 
   it("runs clean-bump baseline, bump, verify, and replay (T11, T51)", async () => {

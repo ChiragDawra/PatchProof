@@ -22,7 +22,7 @@ export type {
   FetchContainerRequest,
   WorkerReadinessResult,
 } from "./docker-launcher";
-export { ensureReadable, removeTree } from "./host-access";
+export { ensureReadable, listContainerDir, readContainerFile, removeTree } from "./host-access";
 export type { ReleaseToHost } from "./host-access";
 export { assertSafeRunId, NpmCacheManager } from "./npm-cache";
 export {

@@ -32,6 +32,7 @@ host and worker integrity.
 | Malicious build/test code | Exec container: no network, non-root, read-only root, cap-drop ALL, no-new-privileges, limits | launcher |
 | Forged test reports | Exit code, reporter and stdout cross-check; gates computed outside the container | evaluator |
 | Path traversal / symlinks | Normalized relative paths; reject symlinks and special files in snapshots | snapshot, policy |
+| Links or special files in container output | The host reads only regular files in real directories: symlinks are never followed and FIFOs never opened. Anything else ends the run as ABSTAINED UNSUPPORTED_REPO | sandbox/host-access.ts |
 | Secret exfiltration | No secrets in containers; redaction before model; canary tests | launcher, redact.ts |
 | Unauthorized GitHub action | Octokit request hook with method + route allowlist | http-allowlist.ts |
 | Stale base / duplicate PR | BASE_SHA_CURRENT, marker search, deterministic branch | publication guard |

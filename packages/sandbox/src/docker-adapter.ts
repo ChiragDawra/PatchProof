@@ -39,7 +39,7 @@ import {
   type SandboxEvaluator,
   type VerifierHooks,
 } from "./evaluator";
-import type { ReleaseToHost } from "./host-access";
+import { listContainerDir, readContainerFile, type ReleaseToHost } from "./host-access";
 import { NpmCacheManager } from "./npm-cache";
 import {
   assertSafeVersion,
@@ -259,7 +259,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
               }
               await attemptWs.makeOutputsReadable();
               const reporterPath = join(attemptWs.outDir, spec.reporterFileName);
-              const reporterContent = await readFile(reporterPath, "utf8").catch(() => null);
+              const reporterContent = await readContainerFile(reporterPath);
               testRuns.push({ result: tRes, reporterContent });
             }
           }
@@ -354,9 +354,7 @@ export class DockerSandboxAdapter implements SandboxAdapter {
         );
       }
 
-      const generatedLock = await readFile(join(fetchWs.workDir, "package-lock.json"), "utf8").catch(
-        () => null,
-      );
+      const generatedLock = await readContainerFile(join(fetchWs.workDir, "package-lock.json"));
       if (generatedLock === null) {
         throw new PatchProofError("VERIFICATION_FAILED", "fetch bump did not produce package-lock.json");
       }
@@ -558,18 +556,15 @@ export class DockerSandboxAdapter implements SandboxAdapter {
               throw new PatchProofError("TIMEOUT", "candidate test container timed out");
             }
             await attemptWs.makeOutputsReadable();
-            const reporterContent = await readFile(
+            const reporterContent = await readContainerFile(
               join(attemptWs.outDir, spec.reporterFileName),
-              "utf8",
-            ).catch(() => null);
+            );
             testRun = { result: tRes, reporterContent };
 
-            const covEntries = await readdir(attemptWs.covDir).catch(() => []);
+            const covEntries = await listContainerDir(attemptWs.covDir);
             for (const entry of covEntries.sort()) {
               if (!entry.endsWith(".json")) continue;
-              const content = await readFile(join(attemptWs.covDir, entry), "utf8").catch(
-                () => null,
-              );
+              const content = await readContainerFile(join(attemptWs.covDir, entry));
               if (content !== null) coverageFiles.push({ path: entry, content });
             }
           }

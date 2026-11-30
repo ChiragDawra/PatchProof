@@ -18,8 +18,18 @@ Required by docs/TEST_PLAN.md "Test reporting". Never report an unexecuted test 
   On that volume, the bump succeeded, and after the release command the code builds, the host
   could read coverage and delete every file, including a directory locked with mode 000. After the
   fix, on macOS: typecheck, lint, `pnpm test` (332 passed), `pnpm test:docker` (4 passed) and e2e
-  T29, T30 and T33 passed. The full e2e suite was not run again on macOS before this commit. For
-  the Linux result, see the `docker` check on the pull request.
+  T29, T30 and T33 passed. The full e2e suite was not run again on macOS before that commit.
+  On Linux (GitHub Actions, Ubuntu 26.04), CI then passed on `c912033`: `pnpm test:docker` (4
+  passed), `pnpm test:e2e` (24 passed, including the 2 s stop limit) and `pnpm trap` (17 passed,
+  3 blocked).
+- Container output fix (after `c912033`): the host followed symlinks when it read test output.
+  Tests reproduced this before the fix: text from a host file outside the sandbox appeared in the
+  baseline report, and both coverage link attacks worked. In a separate check, a real container
+  planted a link that a plain host read followed. The host now accepts only regular files in real
+  directories, so symlinks and FIFOs end the run as ABSTAINED UNSUPPORTED_REPO. After the fix, on
+  macOS: typecheck, lint, `pnpm test` (338 passed) and `pnpm test:docker` (5 passed, including the
+  real-container attack) passed. The full e2e suite was not run on this change before its commit.
+  For the Linux result, see the checks on the pull request.
 - Source: a clean `git clone` that followed the README quick start, then ran every command below.
 - Environment: macOS 26.3.1 arm64, Node v24.21.0, pnpm 10.14.0, Docker 29.8.2.
 - Mode: sandbox (simulated GitHub, recorded advisory data), scripted fixture model. No API keys.

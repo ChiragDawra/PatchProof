@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +14,9 @@ import {
   DockerLauncher,
   DockerSandboxAdapter,
   ensureReadable,
+  listContainerDir,
   loadVerifiedSnapshot,
+  readContainerFile,
   RELEASE_ARGV,
   removeTree,
   scrubHostProcessEnv,
@@ -34,6 +37,146 @@ afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Adapter with mocked containers. `tamper` changes /out the way hostile test code could. */
+async function mockedLifecycle(tamper?: (hostOut: string, phase: "baseline" | "verify") => void) {
+  const snapDir = makeTempDir("pp-adapter-snap-");
+  const snapId = "gh-clean-1";
+  const root = join(snapDir, snapId);
+  mkdirSync(join(root, "src"), { recursive: true });
+  mkdirSync(join(root, "test"), { recursive: true });
+
+  const beforePkg = JSON.stringify({
+    name: "clean-app",
+    version: "1.0.0",
+    scripts: { test: "node --test" },
+    dependencies: { lodash: "4.17.20" },
+  });
+  const beforeLock = JSON.stringify({
+    name: "clean-app",
+    version: "1.0.0",
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.20" } },
+      "node_modules/lodash": {
+        version: "4.17.20",
+        resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",
+        integrity: "sha512-PlhdFcillOINfeV7Ni6oF1TAEayyZBoZ8bcshTHqOYJYlrqzRK5hagpagky5o4HfCzzd1TRkXPMFq6cKk9rGmA==",
+      },
+    },
+  });
+  const afterLock = JSON.stringify({
+    name: "clean-app",
+    version: "1.0.0",
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.21" } },
+      "node_modules/lodash": {
+        version: "4.17.21",
+        resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+        integrity: "sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==",
+      },
+    },
+  });
+
+  writeFileSync(join(root, "package.json"), beforePkg);
+  writeFileSync(join(root, "package-lock.json"), beforeLock);
+  writeFileSync(join(root, "src", "index.js"), "const _ = require('lodash'); module.exports = () => _.VERSION;");
+  writeFileSync(join(root, "test", "index.test.js"), "const test = require('node:test'); test('ok', () => {});");
+
+  const { sha256 } = await computeSnapshotDigestFromDir(root);
+  const stored = new Map<string, string>();
+  const contentStore = {
+    put: async (content: string) => {
+      const { sha256Hex } = await import("@patchproof/contracts/hash");
+      const h = sha256Hex(content);
+      stored.set(h, content);
+      return { sha256: h, sizeBytes: Buffer.byteLength(content, "utf8") };
+    },
+    get: async (h: string) => stored.get(h) ?? null,
+  };
+
+  const junitXml = '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="ok" time="0.001" classname="test" file="test/index.test.js"/></testsuites>';
+  const adapter = new DockerSandboxAdapter({
+    workerImage: "patchproof-worker:local",
+    memoryMb: 1024,
+    cpus: 2,
+    pidsLimit: 256,
+    commandTimeoutSeconds: 60,
+    installScriptAllowlist: ["esbuild", "fsevents"],
+    snapshotDir: snapDir,
+    contentStore,
+    workspaceBaseDir: makeTempDir("pp-ws-base-"),
+    cacheBaseDir: makeTempDir("pp-cache-base-"),
+    osvMode: "cassette",
+    osvCassette: {
+      recordedAt: "2026-11-30T00:00:00.000Z",
+      vulns: [
+        {
+          id: "GHSA-35jh-r3h4-6jhm",
+          aliases: ["CVE-2021-23337"],
+          modified: "2026-01-01T00:00:00.000Z",
+          affected: [
+            {
+              package: { name: "lodash", ecosystem: "npm" },
+              ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }],
+            },
+          ],
+        },
+      ],
+    },
+    workerImageDigest: "sha256:mock",
+    nodeVersion: "v24.21.0",
+    npmVersion: "11.19.0",
+    commandRunner: async (req) => {
+      const argsStr = req.args.join(" ");
+      if (argsStr.includes("--package-lock-only")) {
+        const wsMount = req.args.find((a) => a.endsWith(":/workspace:rw"));
+        const hostWs = wsMount ? wsMount.slice(0, wsMount.lastIndexOf(":/workspace:rw")) : "";
+        if (hostWs) writeFileSync(join(hostWs, "package-lock.json"), afterLock);
+      }
+      if (argsStr.includes("--test-reporter=junit")) {
+        const outMount = req.args.find((a) => a.endsWith(":/out:rw"));
+        const hostOut = outMount ? outMount.slice(0, outMount.lastIndexOf(":/out:rw")) : "";
+        if (hostOut) {
+          writeFileSync(join(hostOut, "junit.xml"), junitXml);
+          tamper?.(hostOut, argsStr.includes("NODE_V8_COVERAGE=") ? "verify" : "baseline");
+        }
+        return { exitCode: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
+      }
+      return { exitCode: 0, stdout: "", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
+    },
+  });
+
+  const ctx: RunContext = {
+    runId: "0b8a3f5e-6c2d-4e1f-9a7b-3c4d5e6f7a8b",
+    generation: 1,
+    alert: {
+      schemaVersion: 2,
+      trigger: "sandbox",
+      deliveryId: "sandbox-1",
+      externalAlertId: "1",
+      repo: { id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", providerRepoId: "fixture:clean-bump", owner: "fixtures", name: "clean-bump", defaultBranch: "main", mode: "sandbox" },
+      advisoryId: "GHSA-35jh-r3h4-6jhm",
+      aliases: ["CVE-2021-23337"],
+      packageName: "lodash",
+      ecosystem: "npm",
+      vulnerableRange: "< 4.17.21",
+      firstPatchedVersion: "4.17.21",
+      severity: "HIGH",
+      synthetic: false,
+    },
+    snapshot: {
+      repoId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      baseSha: "a".repeat(40),
+      snapshotId: snapId,
+      sha256,
+    },
+  };
+  return { adapter, ctx, stored };
+}
 
 describe("DockerLauncher security flags & env scrubbing", () => {
   it("enforces --network none, read-only root, drop-all caps, uid 10001 and scrubbed env", () => {
@@ -163,139 +306,7 @@ describe("snapshot verification, .npmrc stripping & symlink rejection (T19)", ()
   });
 
   it("executes mocked baseline -> prepareBump -> verify lifecycle with ContentStore", async () => {
-    const snapDir = makeTempDir("pp-adapter-snap-");
-    const snapId = "gh-clean-1";
-    const root = join(snapDir, snapId);
-    mkdirSync(join(root, "src"), { recursive: true });
-    mkdirSync(join(root, "test"), { recursive: true });
-
-    const beforePkg = JSON.stringify({
-      name: "clean-app",
-      version: "1.0.0",
-      scripts: { test: "node --test" },
-      dependencies: { lodash: "4.17.20" },
-    });
-    const beforeLock = JSON.stringify({
-      name: "clean-app",
-      version: "1.0.0",
-      lockfileVersion: 3,
-      requires: true,
-      packages: {
-        "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.20" } },
-        "node_modules/lodash": {
-          version: "4.17.20",
-          resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",
-          integrity: "sha512-PlhdFcillOINfeV7Ni6oF1TAEayyZBoZ8bcshTHqOYJYlrqzRK5hagpagky5o4HfCzzd1TRkXPMFq6cKk9rGmA==",
-        },
-      },
-    });
-    const afterLock = JSON.stringify({
-      name: "clean-app",
-      version: "1.0.0",
-      lockfileVersion: 3,
-      requires: true,
-      packages: {
-        "": { name: "clean-app", version: "1.0.0", dependencies: { lodash: "4.17.21" } },
-        "node_modules/lodash": {
-          version: "4.17.21",
-          resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
-          integrity: "sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==",
-        },
-      },
-    });
-
-    writeFileSync(join(root, "package.json"), beforePkg);
-    writeFileSync(join(root, "package-lock.json"), beforeLock);
-    writeFileSync(join(root, "src", "index.js"), "const _ = require('lodash'); module.exports = () => _.VERSION;");
-    writeFileSync(join(root, "test", "index.test.js"), "const test = require('node:test'); test('ok', () => {});");
-
-    const { sha256 } = await computeSnapshotDigestFromDir(root);
-    const stored = new Map<string, string>();
-    const contentStore = {
-      put: async (content: string) => {
-        const { sha256Hex } = await import("@patchproof/contracts/hash");
-        const h = sha256Hex(content);
-        stored.set(h, content);
-        return { sha256: h, sizeBytes: Buffer.byteLength(content, "utf8") };
-      },
-      get: async (h: string) => stored.get(h) ?? null,
-    };
-
-    const junitXml = '<?xml version="1.0" encoding="utf-8"?><testsuites><testcase name="ok" time="0.001" classname="test" file="test/index.test.js"/></testsuites>';
-    const adapter = new DockerSandboxAdapter({
-      workerImage: "patchproof-worker:local",
-      memoryMb: 1024,
-      cpus: 2,
-      pidsLimit: 256,
-      commandTimeoutSeconds: 60,
-      installScriptAllowlist: ["esbuild", "fsevents"],
-      snapshotDir: snapDir,
-      contentStore,
-      workspaceBaseDir: makeTempDir("pp-ws-base-"),
-      cacheBaseDir: makeTempDir("pp-cache-base-"),
-      osvMode: "cassette",
-      osvCassette: {
-        recordedAt: "2026-11-30T00:00:00.000Z",
-        vulns: [
-          {
-            id: "GHSA-35jh-r3h4-6jhm",
-            aliases: ["CVE-2021-23337"],
-            modified: "2026-01-01T00:00:00.000Z",
-            affected: [
-              {
-                package: { name: "lodash", ecosystem: "npm" },
-                ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }],
-              },
-            ],
-          },
-        ],
-      },
-      workerImageDigest: "sha256:mock",
-      nodeVersion: "v24.21.0",
-      npmVersion: "11.19.0",
-      commandRunner: async (req) => {
-        const argsStr = req.args.join(" ");
-        if (argsStr.includes("--package-lock-only")) {
-          const wsMount = req.args.find((a) => a.endsWith(":/workspace:rw"));
-          const hostWs = wsMount ? wsMount.slice(0, wsMount.lastIndexOf(":/workspace:rw")) : "";
-          if (hostWs) writeFileSync(join(hostWs, "package-lock.json"), afterLock);
-        }
-        if (argsStr.includes("--test-reporter=junit")) {
-          const outMount = req.args.find((a) => a.endsWith(":/out:rw"));
-          const hostOut = outMount ? outMount.slice(0, outMount.lastIndexOf(":/out:rw")) : "";
-          if (hostOut) writeFileSync(join(hostOut, "junit.xml"), junitXml);
-          return { exitCode: 0, stdout: "# tests 1\n# pass 1\n# fail 0\n", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
-        }
-        return { exitCode: 0, stdout: "", stderr: "", timedOut: false, aborted: false, killed: false, durationMs: 5 };
-      },
-    });
-
-    const ctx: RunContext = {
-      runId: "0b8a3f5e-6c2d-4e1f-9a7b-3c4d5e6f7a8b",
-      generation: 1,
-      alert: {
-        schemaVersion: 2,
-        trigger: "sandbox",
-        deliveryId: "sandbox-1",
-        externalAlertId: "1",
-        repo: { id: "7c9e6679-7425-40de-944b-e07fc1f90ae7", providerRepoId: "fixture:clean-bump", owner: "fixtures", name: "clean-bump", defaultBranch: "main", mode: "sandbox" },
-        advisoryId: "GHSA-35jh-r3h4-6jhm",
-        aliases: ["CVE-2021-23337"],
-        packageName: "lodash",
-        ecosystem: "npm",
-        vulnerableRange: "< 4.17.21",
-        firstPatchedVersion: "4.17.21",
-        severity: "HIGH",
-        synthetic: false,
-      },
-      snapshot: {
-        repoId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-        baseSha: "a".repeat(40),
-        snapshotId: snapId,
-        sha256,
-      },
-    };
-
+    const { adapter, ctx, stored } = await mockedLifecycle();
     const signal = new AbortController().signal;
     const baseline = await adapter.baseline(ctx, signal);
     expect(baseline.gates.every((g) => g.status === "PASS" || g.status === "NOT_APPLICABLE")).toBe(true);
@@ -412,5 +423,78 @@ describe.skipIf(process.platform === "win32")("host access to files the containe
     });
     await expect(launcher.releaseToHost("/tmp/ws")).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
     expect(requests[0]?.timeoutMs).toBe(30_000);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("container output is untrusted", () => {
+  const signal = new AbortController().signal;
+
+  /** Replaces `path` with a symlink to a host file or directory outside the sandbox. */
+  function swapForLink(path: string, target: string): void {
+    rmSync(path, { recursive: true, force: true });
+    symlinkSync(target, path);
+  }
+
+  it("reads regular files and directories, and treats missing ones as empty", async () => {
+    const dir = makeTempDir("pp-read-");
+    writeFileSync(join(dir, "junit.xml"), "<x/>");
+    expect(await readContainerFile(join(dir, "junit.xml"))).toBe("<x/>");
+    expect(await readContainerFile(join(dir, "missing"))).toBeNull();
+    expect(await listContainerDir(dir)).toEqual(["junit.xml"]);
+    expect(await listContainerDir(join(dir, "missing"))).toEqual([]);
+  });
+
+  it("rejects symlinks, broken symlinks, FIFOs and directories without opening them", async () => {
+    const dir = makeTempDir("pp-unsafe-");
+    const unsafe = { code: "UNSUPPORTED_REPO", message: "container output must be regular files in real directories" };
+    symlinkSync("/etc/hosts", join(dir, "link"));
+    symlinkSync(join(dir, "nowhere"), join(dir, "broken"));
+    symlinkSync(dir, join(dir, "dirlink"));
+    mkdirSync(join(dir, "real"));
+    execFileSync("mkfifo", [join(dir, "fifo")]); // opening it would block forever
+    for (const name of ["link", "broken", "dirlink", "real", "fifo"]) {
+      await expect(readContainerFile(join(dir, name)), name).rejects.toMatchObject(unsafe);
+    }
+    for (const name of ["link", "broken", "dirlink", "fifo"]) {
+      await expect(listContainerDir(join(dir, name)), name).rejects.toMatchObject(unsafe);
+    }
+  }, 5_000);
+
+  it("does not follow links when checking whether output is readable", async () => {
+    const out = makeTempDir("pp-out-");
+    const secretDir = makeTempDir("pp-secret-");
+    writeFileSync(join(secretDir, "locked"), "x");
+    chmodSync(join(secretDir, "locked"), 0o000);
+    symlinkSync(secretDir, join(out, "cov"));
+    symlinkSync(join(secretDir, "locked"), join(out, "junit.xml"));
+    let releases = 0;
+    await ensureReadable(out, [out, join(out, "cov")], async () => void (releases += 1));
+    expect(releases).toBe(0);
+  });
+
+  it("does not read a host file through a symlinked test report", async () => {
+    const host = join(makeTempDir("pp-host-"), "report.xml");
+    writeFileSync(
+      host,
+      '<testsuites><testcase name="HOST_SECRET" time="0.001" classname="test" file="test/index.test.js"/></testsuites>',
+    );
+    const { adapter, ctx } = await mockedLifecycle((out) => swapForLink(join(out, "junit.xml"), host));
+    const outcome = await adapter.baseline(ctx, signal).catch((error: unknown) => error);
+    expect(JSON.stringify(outcome)).not.toContain("HOST_SECRET");
+    expect(outcome).toMatchObject({ code: "UNSUPPORTED_REPO" });
+  });
+
+  it.each([
+    ["directory", (out: string, hostDir: string) => swapForLink(join(out, "cov"), hostDir)],
+    ["file", (out: string, hostDir: string) => symlinkSync(join(hostDir, "host.json"), join(out, "cov", "coverage.json"))],
+  ])("does not read host files through a symlinked coverage %s", async (_kind, plant) => {
+    const hostDir = makeTempDir("pp-host-cov-");
+    writeFileSync(join(hostDir, "host.json"), '{"result":[]}');
+    const { adapter, ctx } = await mockedLifecycle((out, phase) => {
+      if (phase === "verify") plant(out, hostDir);
+    });
+    const baseline = await adapter.baseline(ctx, signal);
+    const candidate = await adapter.prepareBump(ctx, baseline, "4.17.21", signal);
+    await expect(adapter.verify(ctx, candidate, baseline, signal)).rejects.toMatchObject({ code: "UNSUPPORTED_REPO" });
   });
 });
