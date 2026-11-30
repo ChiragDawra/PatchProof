@@ -613,3 +613,22 @@ Implemented in packages/contracts during scaffold; consumers already use them.
   `@patchproof/contracts/hash` (sha256Hex, gitBlobSha, computeCandidateDigest, computeAuditHash).
 - Migration 001 omits PRAGMA lines; connection.ts sets them (journal_mode cannot change inside
   the migration transaction).
+- `ContentStore` interface (`put(content) -> ContentRef`, `get(sha256)`): one content-addressed
+  store shared by sandbox, policy, agent and publication. `SmokeSandboxOptions.store` writes to it.
+- `EvidenceBundle.triage`, `.snapshot`, `.baseline` are optional: absent when a run ended before
+  the stage that produces them (early abstention, triage rejection).
+- Migration 002: `runs.snapshot_json`, `publication_intents.receipt_json`, `runs_alert_idx`.
+- Extra read route `GET /api/v1/sandbox/fixtures` lists registered sandbox scenarios.
+
+## 14. Integration amendments (additive, 2026-11-30)
+
+- `SandboxRunResponse.runIds`: every run a fixture queued (triage-backlog queues three); the
+  first equals `runId`. `GET /api/v1/sandbox/fixtures` lists smoke scenarios (prefixed `SMOKE:`)
+  and ready repository fixtures from `fixtures/registry.json`; the latter run on the Docker worker.
+- `GET /api/v1/system/status` adds `poller` (`PollerStatus` or null outside github mode).
+- `GET /api/v1/ready` reports the Docker worker check (`checks.worker`) and sets `canVerify` only
+  when the worker image is present and exec-container networking is isolated.
+- `POST /api/v1/webhooks/github` is live: raw-body HMAC verification, 401 on a bad signature,
+  202 with `{ runIds }` otherwise; 503 when `GITHUB_WEBHOOK_SECRET` is not configured.
+- Model providers: `MODEL_PROVIDER=auto|fixture|anthropic|gemini`. Gemini runs behind the same
+  repair loop, tools, budgets and validation (`GeminiModelClient` translates each turn).

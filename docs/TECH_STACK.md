@@ -11,7 +11,7 @@
 | Validation | Zod |
 | Unit / UI tests | Vitest / Playwright |
 | GitHub | Octokit with a GitHub App, request-hook allowlist |
-| Model | Claude `claude-opus-5-5` via `@anthropic-ai/sdk` (Messages API, manual tool loop) |
+| Model | Claude `claude-opus-5-5` via `@anthropic-ai/sdk` (Messages API), or Gemini `gemini-3.8-flash` via REST; one manual tool loop |
 | Worker | Docker Engine, trusted launcher, fetch + exec containers |
 | Vulnerability data | OSV API (live) and recorded cassettes (sandbox) |
 | Package metadata | npm registry packuments and tarballs (text extraction only) |

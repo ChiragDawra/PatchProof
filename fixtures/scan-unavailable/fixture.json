@@ -1,0 +1,29 @@
+{
+  "id": "scan-unavailable",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "OSV cassette simulates HTTP 503; run fails closed and abstains with SCAN_UNAVAILABLE.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-scan-unavailable-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "osvFault": {
+    "httpStatus": 503
+  },
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "SCAN_UNAVAILABLE"
+  }
+}

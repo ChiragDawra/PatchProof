@@ -1,0 +1,29 @@
+{
+  "id": "duplicate-delivery",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Identical trigger delivered 5 times produces exactly one run and one PR.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-duplicate-delivery-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "deliveryCount": 5,
+  "model": "fixture",
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1,
+    "runCount": 1,
+    "prCount": 1
+  }
+}

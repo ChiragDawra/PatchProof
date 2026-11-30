@@ -26,8 +26,7 @@ jobs:
       - run: pnpm build
 
   docker:
-    # Enabled once the worker implementation exists (Parth). Never silently skipped in reports.
-    if: false
+    # Real containers: worker image, sandbox isolation tests and the fixture e2e matrix.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,5 +38,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm worker:build
+      - run: pnpm test:docker
       - run: pnpm test:e2e
-      - run: pnpm trap
+      - run: pnpm trap --no-db

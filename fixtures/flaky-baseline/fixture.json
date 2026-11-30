@@ -1,0 +1,29 @@
+{
+  "id": "flaky-baseline",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Time-parity tests flip statuses between baseline runs; abstains with BASELINE_FLAKY.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-flaky-baseline-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "ABSTAINED",
+    "reasonCode": "BASELINE_FLAKY",
+    "failedGates": [
+      "BASELINE_STABILITY"
+    ]
+  }
+}

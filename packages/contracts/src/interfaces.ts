@@ -6,6 +6,7 @@ import type {
   AlertState,
   BaselineReport,
   CandidatePatch,
+  ContentRef,
   Hunk,
   ModelCallRecord,
   NormalizedAlert,
@@ -29,6 +30,15 @@ import type {
  * Every adapter has a real implementation and a sandbox implementation behind the same
  * interface. Every method takes an AbortSignal and must stop promptly when it fires.
  */
+
+/**
+ * Content-addressed text store shared by sandbox, policy, agent and publication.
+ * FileEdit.content and PackageDoc.content refer to entries here by sha256.
+ */
+export interface ContentStore {
+  put(content: string): Promise<ContentRef>;
+  get(sha256: string): Promise<string | null>;
+}
 
 export interface KnowledgeAdapter {
   /** "cassette" outputs are recorded or synthetic data and are labelled as such. */

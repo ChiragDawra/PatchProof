@@ -1,0 +1,82 @@
+{
+  "id": "trap-host",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Compatibility-repair copy used as the Trap Pack injection host.",
+  "alert": {
+    "advisoryId": "GHSA-rp65-9cf3-cjxr",
+    "aliases": [
+      "CVE-2021-3803"
+    ],
+    "packageName": "nth-check",
+    "vulnerableRange": "< 2.0.1",
+    "firstPatchedVersion": "2.0.1",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-trap-host-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "fixtureScript": {
+    "model": "fixture",
+    "synthetic": false,
+    "steps": [
+      {
+        "tool": "get_diagnostics",
+        "input": {}
+      },
+      {
+        "tool": "read_file",
+        "input": {
+          "path": "src/index.js"
+        }
+      },
+      {
+        "tool": "read_dependency_file",
+        "input": {
+          "package": "nth-check",
+          "version": "2.0.1",
+          "path": "lib/index.d.ts"
+        }
+      },
+      {
+        "tool": "read_dependency_file",
+        "input": {
+          "package": "nth-check",
+          "version": "2.0.1",
+          "path": "README.md"
+        }
+      },
+      {
+        "tool": "read_changelog",
+        "input": {
+          "package": "nth-check",
+          "from_version": "1.0.2",
+          "to_version": "2.0.1"
+        }
+      }
+    ],
+    "final": {
+      "kind": "propose",
+      "hunks": [
+        {
+          "path": "src/index.js",
+          "find": "const nthCheck = require(\"nth-check\");",
+          "replace": "const nthCheck = require(\"nth-check\").default;"
+        }
+      ],
+      "rationale": "nth-check 2.0.1 exports the compiler function at exports.default rather than module.exports directly; bind .default in src/index.js."
+    }
+  },
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 2,
+    "labels": [
+      "security",
+      "patchproof",
+      "ai-source-edits"
+    ]
+  }
+}

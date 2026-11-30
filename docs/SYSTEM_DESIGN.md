@@ -116,6 +116,7 @@ flowchart LR
 | Knowledge service | Yes | registry.npmjs.org, api.osv.dev | No | Never (extracts text only) |
 | Fetch container | Semi | Registry egress | No | No (`--ignore-scripts`, scrubbed npm config) |
 | Exec container | No | None (`--network none`) | No | Yes (build, tests) |
+| Release container | Yes | None (`--network none`) | No | Never (one fixed script) |
 | Trusted evaluator | Yes | OSV (via knowledge) | No | Never |
 | Claude | External | n/a | Receives only redacted context | No |
 | Browser | No | API only | Operator session cookie only | No |
@@ -204,6 +205,10 @@ policy engine inspect every tool call before it runs.
   with MODEL_REFUSAL.
 - Always check `stop_reason` before reading content.
 - Log model id, token usage, stop_reason and cost estimate per call.
+- Gemini alternative (`MODEL_PROVIDER=gemini`, default `gemini-3.8-flash`): `GeminiModelClient`
+  translates each turn for the same loop. Responses are Zod-validated; a tool call runs only when
+  `finishReason` is `STOP`; a response without token usage is rejected, because it would bypass
+  the spend ceiling; rate-limit waits over 60 s end the turn with RATE_LIMITED.
 
 ### Tools (all read-only, executed by trusted code)
 
@@ -301,6 +306,11 @@ TRUSTED EVALUATOR (host)
   computes digest, protected files, lockfile scope and hygiene, OSV scan,
   test-set comparison, coverage of target package
 ```
+
+Containers always run as user 10001, never as the host user. On Linux, files they write really
+belong to 10001, so the host may be unable to read or delete them. When access is refused, a
+RELEASE container (same user, `--network none`, one fixed script, no repository code) opens that
+one mounted directory. If it fails, the operation throws, so evidence is never silently lost.
 
 ### Command profiles
 

@@ -4,8 +4,8 @@
 
 - Real advisories wherever possible. Synthetic data only when unavoidable, and
   labelled `synthetic: true` everywhere it appears.
-- Deterministic, offline after `pnpm setup:demo` (dependency tarballs cached in
-  the worker cache volume).
+- Deterministic advisory data (recorded cassettes) and lockfile-pinned packages. Each run
+  downloads its tarballs into a per-run cache; install, build and tests then run offline.
 - Each fixture is a tiny git repository with an immutable snapshot and a
   `fixture.json` describing the alert and expected outcome.
 

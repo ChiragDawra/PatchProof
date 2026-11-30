@@ -508,9 +508,10 @@ export const EvidenceBundleSchema = z.object({
   generation: z.number().int().min(1),
   mode: ModeSchema,
   alert: NormalizedAlertSchema,
-  triage: TriageDecisionSchema,
-  snapshot: SnapshotRefSchema,
-  baseline: BaselineReportSchema,
+  /** Absent when the run ended before the stage that produces it (for example an early abstention). */
+  triage: TriageDecisionSchema.optional(),
+  snapshot: SnapshotRefSchema.optional(),
+  baseline: BaselineReportSchema.optional(),
   attempts: z.array(
     z.object({ candidate: CandidatePatchSchema, report: VerificationReportSchema }),
   ),
@@ -543,6 +544,8 @@ export const SandboxRunResponseSchema = z.object({
   runId: UuidSchema,
   state: RunStateSchema,
   duplicate: z.boolean(),
+  /** Additive: every run the fixture queued (several for multi-alert fixtures). First is runId. */
+  runIds: z.array(UuidSchema).default([]),
 });
 export type SandboxRunResponse = z.infer<typeof SandboxRunResponseSchema>;
 

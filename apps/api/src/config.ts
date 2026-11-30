@@ -47,9 +47,11 @@ const RawConfigSchema = z
     AGENT_MAX_PROPOSALS: int(0, 2, 2),
     AGENT_MAX_SECONDS: int(30, 600, 300),
     MAX_MODEL_USD_PER_RUN: z.coerce.number().min(0).max(20).default(2),
-    MODEL_PROVIDER: z.enum(["auto", "fixture", "anthropic"]).default("auto"),
-    MODEL_NAME: z.string().min(1).default("claude-opus-5-5"),
+    MODEL_PROVIDER: z.enum(["auto", "fixture", "anthropic", "gemini"]).default("auto"),
+    /** Default depends on the provider (see DEFAULT_MODELS). */
+    MODEL_NAME: z.string().min(1).optional(),
     ANTHROPIC_API_KEY: z.string().default(""),
+    GEMINI_API_KEY: z.string().default(""),
 
     GITHUB_APP_ID: z.string().default(""),
     GITHUB_PRIVATE_KEY_PATH: z.string().default(""),
@@ -75,6 +77,9 @@ const RawConfigSchema = z
     if (c.MODEL_PROVIDER === "anthropic" && c.ANTHROPIC_API_KEY.length === 0) {
       issue("ANTHROPIC_API_KEY", "required when MODEL_PROVIDER=anthropic");
     }
+    if (c.MODEL_PROVIDER === "gemini" && c.GEMINI_API_KEY.length === 0) {
+      issue("GEMINI_API_KEY", "required when MODEL_PROVIDER=gemini");
+    }
     if (c.ALLOW_LIVE_REPOS && c.APP_MODE !== "github") {
       issue("ALLOW_LIVE_REPOS", "only allowed with APP_MODE=github");
     }
@@ -92,6 +97,20 @@ const RawConfigSchema = z
   });
 
 export type RawConfig = z.infer<typeof RawConfigSchema>;
+export type ModelProvider = "fixture" | "anthropic" | "gemini";
+
+export const DEFAULT_MODELS: Readonly<Record<Exclude<ModelProvider, "fixture">, string>> = {
+  anthropic: "claude-opus-5-5",
+  gemini: "gemini-3.8-flash",
+};
+
+/** auto: Anthropic when its key is set, else Gemini when its key is set, else the fixture model. */
+function resolveProvider(raw: RawConfig): ModelProvider {
+  if (raw.MODEL_PROVIDER !== "auto") return raw.MODEL_PROVIDER;
+  if (raw.ANTHROPIC_API_KEY) return "anthropic";
+  if (raw.GEMINI_API_KEY) return "gemini";
+  return "fixture";
+}
 
 export interface AppConfig {
   readonly raw: Readonly<RawConfig>;
@@ -102,7 +121,9 @@ export interface AppConfig {
   readonly databasePath: string;
   readonly artifactDir: string;
   readonly snapshotDir: string;
-  readonly modelProvider: "fixture" | "anthropic";
+  readonly modelProvider: ModelProvider;
+  /** Model id sent to the provider ("fixture" for scripted runs). */
+  readonly modelName: string;
   readonly operatorToken: string;
   readonly logLevel: RawConfig["LOG_LEVEL"];
 }
@@ -135,12 +156,8 @@ export function loadConfig(
   }
   const raw = Object.freeze(parsed.data);
   const abs = (p: string) => (p === ":memory:" || isAbsolute(p) ? p : resolve(root, p));
-  const modelProvider =
-    raw.MODEL_PROVIDER === "auto"
-      ? raw.ANTHROPIC_API_KEY
-        ? "anthropic"
-        : "fixture"
-      : raw.MODEL_PROVIDER;
+  const modelProvider = resolveProvider(raw);
+  const modelName = modelProvider === "fixture" ? "fixture" : (raw.MODEL_NAME ?? DEFAULT_MODELS[modelProvider]);
 
   return Object.freeze({
     raw,
@@ -152,6 +169,7 @@ export function loadConfig(
     artifactDir: abs(raw.ARTIFACT_DIR),
     snapshotDir: abs(raw.SNAPSHOT_DIR),
     modelProvider,
+    modelName,
     operatorToken: raw.OPERATOR_TOKEN,
     logLevel: raw.LOG_LEVEL,
   });

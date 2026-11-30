@@ -283,6 +283,8 @@ deterministic branch name and marker before any further write.
 
 ## Retention
 
+Not implemented yet: `pnpm db:prune` exits non-zero and nothing is deleted. The design:
+
 Artifacts 7 days, audit 30 days, via explicit `pnpm db:prune` (operator action).
 Never prune artifacts of non-terminal runs. Pruning audit events breaks the hash
 chain by design; prune writes a CHAIN_CHECKPOINT row in system_settings first.

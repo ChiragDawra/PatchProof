@@ -3,15 +3,20 @@ import { isPatchProofError } from "@patchproof/contracts";
 import Fastify, { type FastifyInstance } from "fastify";
 import { registerAuth, SessionStore } from "./auth";
 import type { AppConfig } from "./config";
+import { createControlPlane, type ControlPlane } from "./core/control-plane";
 import type { Db } from "./db/connection";
-import { sendError } from "./http-errors";
+import { httpStatusFor, sendError } from "./http-errors";
 import { registerHealthRoutes } from "./routes/health";
-import { registerStubRoutes } from "./routes/stubs";
+import { registerRunRoutes } from "./routes/runs";
+import { registerSystemRoutes } from "./routes/system";
+import { registerWebhookRoutes } from "./routes/webhooks";
 
 export interface BuildAppOptions {
   config: AppConfig;
   db: Db;
   logger?: boolean;
+  /** Defaults to a control plane built from config (tests inject their own). */
+  plane?: ControlPlane;
 }
 
 const REDACT_PATHS = [
@@ -21,7 +26,8 @@ const REDACT_PATHS = [
   'res.headers["set-cookie"]',
 ];
 
-export async function buildApp({ config, db, logger = true }: BuildAppOptions): Promise<FastifyInstance> {
+export async function buildApp({ config, db, logger = true, plane }: BuildAppOptions): Promise<FastifyInstance> {
+  const controlPlane = plane ?? createControlPlane({ config, db });
   const app = Fastify({
     logger: logger
       ? { level: config.logLevel, redact: { paths: REDACT_PATHS, censor: "[REDACTED]" } }
@@ -36,7 +42,7 @@ export async function buildApp({ config, db, logger = true }: BuildAppOptions): 
 
   app.setErrorHandler((error, request, reply) => {
     if (isPatchProofError(error)) {
-      return sendError(request, reply, error.code, error.message);
+      return sendError(request, reply, error.code, error.message, httpStatusFor(error.code));
     }
     const statusCode =
       typeof error === "object" && error !== null && "statusCode" in error ? error.statusCode : undefined;
@@ -54,8 +60,10 @@ export async function buildApp({ config, db, logger = true }: BuildAppOptions): 
 
   const sessions = new SessionStore();
   await registerAuth(app, config, sessions);
-  registerHealthRoutes(app, { config, db });
-  registerStubRoutes(app, { config, sessions });
+  registerHealthRoutes(app, { config, db, plane: controlPlane });
+  registerRunRoutes(app, { config, db, plane: controlPlane, sessions });
+  registerSystemRoutes(app, { config, db, plane: controlPlane, sessions });
+  await registerWebhookRoutes(app, { config, plane: controlPlane });
 
   return app;
 }

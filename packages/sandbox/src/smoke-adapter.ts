@@ -2,6 +2,7 @@ import { canonicalJson, gatesForPhase, throwIfAborted } from "@patchproof/contra
 import type {
   BaselineReport,
   CandidatePatch,
+  ContentStore,
   Diagnostic,
   EditOrigin,
   EnvFingerprint,
@@ -35,6 +36,8 @@ const FROM_VERSION = "1.0.0";
 export interface SmokeSandboxOptions {
   scenario: SmokeScenario;
   packageName: string;
+  /** When given, edit contents are also written here (the control plane's content store). */
+  store?: ContentStore;
 }
 
 export class SmokeSandboxAdapter implements SandboxAdapter {
@@ -85,8 +88,8 @@ export class SmokeSandboxAdapter implements SandboxAdapter {
     throwIfAborted(signal, "smoke bump");
     const pkg = this.options.packageName;
     const edits = [
-      this.edit("package.json", packageJson(pkg, toVersion), "dependency_bump"),
-      this.edit("package-lock.json", lockfileFor(pkg, toVersion), "dependency_bump"),
+      await this.edit("package.json", packageJson(pkg, toVersion), "dependency_bump"),
+      await this.edit("package-lock.json", lockfileFor(pkg, toVersion), "dependency_bump"),
     ];
     return {
       baseSha: ctx.snapshot.baseSha,
@@ -174,10 +177,11 @@ export class SmokeSandboxAdapter implements SandboxAdapter {
 
   async cleanup(_runId: string): Promise<void> {}
 
-  private edit(path: string, after: string, origin: EditOrigin): FileEdit {
+  private async edit(path: string, after: string, origin: EditOrigin): Promise<FileEdit> {
     const before = this.files[path] ?? "";
     const afterSha256 = sha256Hex(after);
     this.content.set(afterSha256, after);
+    await this.options.store?.put(after);
     return {
       path,
       operation: "replace",

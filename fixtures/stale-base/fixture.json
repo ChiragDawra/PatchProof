@@ -1,0 +1,30 @@
+{
+  "id": "stale-base",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Sandbox GitHub moves base HEAD after snapshot; run transitions to SUPERSEDED and requeues.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-stale-base-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "githubFaults": {
+    "moveBaseAfterSnapshot": true
+  },
+  "model": "fixture",
+  "expected": {
+    "finalState": "SUPERSEDED",
+    "reasonCode": "STALE_BASE",
+    "requeued": true
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "mocked-target",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "Tests mock lodash so TARGET_EXERCISED is not PASS; PR succeeds with advisory warning.",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-mocked-target-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "model": "fixture",
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1,
+    "warnings": [
+      "TARGET_EXERCISED"
+    ],
+    "labels": [
+      "security",
+      "patchproof"
+    ]
+  }
+}

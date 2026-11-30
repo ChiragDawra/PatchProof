@@ -60,7 +60,7 @@ comment):
 - One action (dashboard button, `pnpm stop`, POST /system/stop) stops everything.
 - Order: persist flag, abort all signals, `docker kill` labelled containers,
   move runs to CANCELLED (or RECONCILING when a write was in flight).
-- Pending tool calls are cancelled, not finished: Claude streams are aborted,
+- Pending tool calls are cancelled, not finished: model requests are aborted,
   sandbox commands are killed, GitHub requests are aborted.
 - Stop latency is measured and recorded (STOP_COMPLETED). Target under 2 s.
 - Resume requires an explicit authenticated operator action. Cancelled runs are

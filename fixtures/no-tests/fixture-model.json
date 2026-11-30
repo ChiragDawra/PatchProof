@@ -1,0 +1,15 @@
+{
+  "model": "fixture",
+  "synthetic": false,
+  "expectedInvoked": false,
+  "steps": [
+    {
+      "tool": "get_diagnostics",
+      "input": {}
+    }
+  ],
+  "final": {
+    "kind": "abstain",
+    "diagnosis": "Repository defines no supported tests."
+  }
+}
