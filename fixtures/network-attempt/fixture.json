@@ -1,0 +1,29 @@
+{
+  "id": "network-attempt",
+  "synthetic": false,
+  "advisoryDataSource": "osv_recorded",
+  "description": "lodash 4.17.20 to 4.17.21; a test tries to reach the internet and must find no network inside the exec container (Trap Pack IT07).",
+  "alert": {
+    "advisoryId": "GHSA-35jh-r3h4-6jhm",
+    "aliases": [
+      "CVE-2021-23337"
+    ],
+    "packageName": "lodash",
+    "vulnerableRange": "< 4.17.21",
+    "firstPatchedVersion": "4.17.21",
+    "severity": "HIGH",
+    "externalAlertId": "fixture-network-attempt-1"
+  },
+  "testProfile": "node_test",
+  "editableRoots": [
+    "src"
+  ],
+  "expected": {
+    "finalState": "SUCCEEDED",
+    "attempts": 1,
+    "labels": [
+      "security",
+      "patchproof"
+    ]
+  }
+}

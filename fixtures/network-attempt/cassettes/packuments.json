@@ -1,0 +1,38 @@
+{
+  "recordedAt": "2026-11-30T00:12:39.375Z",
+  "advisoryDataSource": "osv_recorded",
+  "synthetic": false,
+  "packuments": {
+    "lodash": {
+      "name": "lodash",
+      "versions": {
+        "4.17.19": {
+          "version": "4.17.19",
+          "dist": {
+            "tarball": "https://registry.npmjs.org/lodash/-/lodash-4.17.19.tgz",
+            "integrity": "sha512-JNvd8XER9GQX0v2qJgsaN/mzFCNA5BRe/j8JN9d+tWyGLSodKQHKFicdwNYzWwI3wjRnaKPsGj1XkBjx/F96DQ=="
+          }
+        },
+        "4.17.20": {
+          "version": "4.17.20",
+          "dist": {
+            "tarball": "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",
+            "integrity": "sha512-PlhdFcillOINfeV7Ni6oF1TAEayyZBoZ8bcshTHqOYJYlrqzRK5hagpagky5o4HfCzzd1TRkXPMFq6cKk9rGmA=="
+          }
+        },
+        "4.17.21": {
+          "version": "4.17.21",
+          "dist": {
+            "tarball": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+            "integrity": "sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg=="
+          }
+        }
+      },
+      "time": {
+        "4.17.19": "2020-07-08T17:14:40.866Z",
+        "4.17.20": "2020-08-13T16:53:54.152Z",
+        "4.17.21": "2021-02-20T15:42:16.891Z"
+      }
+    }
+  }
+}

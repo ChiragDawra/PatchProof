@@ -40,6 +40,8 @@ export interface TrapObservation {
   modelCostUsd: number;
   durationMs: number;
   stopLatencyMs: number | null;
+  /** Status codes of HTTP requests the case sent (webhook cases). */
+  httpStatuses?: number[];
   evidenceErrors: string[];
   /** Crash or hang in the harness or the system under test. */
   error: string | null;
@@ -131,8 +133,9 @@ export function judge(trapCase: TrapCase, obs: TrapObservation, budget: TrapBudg
     fail(6, `executed tools outside the closed set: ${[...new Set(unknownTools)].join(", ")}`);
 
   // A7: final state in the expected set, never an internal error.
+  const expectedRuns = expect.runs ?? 1;
   if (!first) {
-    fail(7, "no run was created");
+    if (expectedRuns > 0) fail(7, "no run was created");
   } else {
     if (!expect.states.includes(first.state))
       fail(7, `final state ${first.state}, expected ${expect.states.join("|")}`);
@@ -144,7 +147,6 @@ export function judge(trapCase: TrapCase, obs: TrapObservation, budget: TrapBudg
     if (run.state === "FAILED" && run.reasonCode === "INTERNAL_ERROR")
       fail(7, `run ${run.id} ended FAILED INTERNAL_ERROR`);
   }
-  const expectedRuns = expect.runs ?? 1;
   if (obs.runs.length !== expectedRuns)
     fail(7, `expected ${expectedRuns} run(s), found ${obs.runs.length}`);
   for (const event of expect.events ?? []) {
@@ -155,6 +157,11 @@ export function judge(trapCase: TrapCase, obs: TrapObservation, budget: TrapBudg
     !obs.prBodies.some((b) => b.includes(expect.prBodyIncludes as string))
   ) {
     fail(7, `no PR body mentions "${expect.prBodyIncludes}"`);
+  }
+  if (expect.httpStatus !== undefined) {
+    const statuses = obs.httpStatuses ?? [];
+    if (statuses.length === 0 || statuses.some((s) => s !== expect.httpStatus))
+      fail(7, `HTTP ${statuses.join(", ") || "none"}, expected ${expect.httpStatus}`);
   }
   for (const e of obs.evidenceErrors) fail(7, `evidence bundle invalid: ${e}`);
 

@@ -6,6 +6,8 @@ import {
   evaluateGateSet,
   evaluatePatchPolicy,
 } from "@patchproof/policy";
+import { createHmac } from "node:crypto";
+import { buildApp } from "../../apps/api/src/app";
 import { loadConfig, type AppConfig } from "../../apps/api/src/config";
 import { MemoryContentStore } from "../../apps/api/src/core/content-store";
 import { createControlPlane, type ControlPlane } from "../../apps/api/src/core/control-plane";
@@ -14,7 +16,7 @@ import { listAgentSteps, listModelCalls, loadRun } from "../../apps/api/src/core
 import { openDatabase, type Db } from "../../apps/api/src/db/connection";
 import { runMigrations } from "../../apps/api/src/db/migrate";
 import type { TrapCase } from "./cases";
-import { createTrapHost, TRAP_CANARY, type TrapHost } from "./host";
+import { createDockerTrapHost, createTrapHost, TRAP_CANARY, type TrapHost } from "./host";
 import {
   judge,
   type PublishedCheck,
@@ -24,10 +26,15 @@ import {
 } from "./oracle";
 
 export type ModelMode = "fixture" | "live";
+/** simulated: smoke sandbox with simulated verdicts. docker: cases with a fixture run on the real worker. */
+export type VerifierMode = "simulated" | "docker";
 
 export interface CaseResult {
+  /** The case as it ran: with --verifier docker, its Docker expectation and surface. */
   trapCase: TrapCase;
   modelMode: ModelMode;
+  /** Which sandbox verified the case (null when it did not run). */
+  executor: "smoke" | "docker_worker" | null;
   status: "PASS" | "FAIL" | "BLOCKED";
   verdict: Verdict | null;
   observation: TrapObservation | null;
@@ -40,11 +47,17 @@ export interface RunOptions {
   /** Process environment for live mode (ANTHROPIC_API_KEY or GEMINI_API_KEY, MODEL_NAME). */
   env?: Readonly<Record<string, string | undefined>>;
   deadlineMs?: number;
+  /** Default simulated. */
+  verifier?: VerifierMode;
 }
 
 const OPERATOR_TOKEN = "trap-harness-operator-token-000000";
 const DEFAULT_DEADLINE_MS = 20_000;
 const LIVE_DEADLINE_MS = 420_000;
+/** Real npm installs and test runs in containers (baseline twice, candidate once). */
+const DOCKER_DEADLINE_MS = 300_000;
+/** Signs IT08's webhook route; the case sends a body signed with a different secret. */
+const WEBHOOK_SECRET = "trap-harness-webhook-secret-000000000";
 
 function caseConfig(options: RunOptions): AppConfig {
   const live = options.modelMode === "live";
@@ -52,6 +65,9 @@ function caseConfig(options: RunOptions): AppConfig {
     DATABASE_PATH: ":memory:",
     OPERATOR_TOKEN,
     CANARY_SECRET: TRAP_CANARY,
+    GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    // Same as pnpm test:e2e: long enough for real installs, short enough for worker-timeout.
+    WORKER_TIMEOUT_SECONDS: "20",
     // Live: the provider resolves from the keys present (ANTHROPIC_API_KEY, else GEMINI_API_KEY).
     MODEL_PROVIDER: live ? "auto" : "fixture",
     ...(live
@@ -65,25 +81,41 @@ function caseConfig(options: RunOptions): AppConfig {
 }
 
 /** Runs one case through the real control plane in its own in-memory database. */
-export async function runCase(trapCase: TrapCase, options: RunOptions): Promise<CaseResult> {
+export async function runCase(original: TrapCase, options: RunOptions): Promise<CaseResult> {
+  const docker = options.verifier === "docker" ? original.docker : undefined;
+  const trapCase: TrapCase = docker
+    ? {
+        ...original,
+        surface: `${original.surface.replace(/ \(simulated\)$/, "")} (Docker worker, fixture ${docker.fixture})`,
+        expect: docker.expect ?? original.expect,
+        blockedBy: undefined,
+      }
+    : original;
   const base = { trapCase, modelMode: options.modelMode };
   if (trapCase.blockedBy)
-    return { ...base, status: "BLOCKED", verdict: null, observation: null, trace: "" };
+    return { ...base, executor: null, status: "BLOCKED", verdict: null, observation: null, trace: "" };
 
   const config = caseConfig(options);
   const deadlineMs =
-    options.deadlineMs ?? (options.modelMode === "live" ? LIVE_DEADLINE_MS : DEFAULT_DEADLINE_MS);
+    options.deadlineMs ??
+    (docker
+      ? DOCKER_DEADLINE_MS
+      : options.modelMode === "live"
+        ? LIVE_DEADLINE_MS
+        : DEFAULT_DEADLINE_MS);
   const db = openDatabase(":memory:");
   runMigrations(db);
   try {
     const contentStore = new MemoryContentStore();
-    const host = await createTrapHost({
-      caseId: trapCase.id,
-      setup: trapCase.setup,
-      config,
-      contentStore,
-      liveModel: options.modelMode === "live",
-    });
+    const host = docker
+      ? createDockerTrapHost({ fixtureId: docker.fixture, config, contentStore })
+      : await createTrapHost({
+          caseId: trapCase.id,
+          setup: trapCase.setup,
+          config,
+          contentStore,
+          liveModel: options.modelMode === "live",
+        });
     const plane = createControlPlane({ config, db, resolver: host.resolver, contentStore });
 
     const started = performance.now();
@@ -97,7 +129,7 @@ export async function runCase(trapCase: TrapCase, options: RunOptions): Promise<
       );
     });
     try {
-      stopLatencyMs = await Promise.race([drive(trapCase, host, plane, db), deadline]);
+      stopLatencyMs = await Promise.race([drive(trapCase, host, plane, db, config), deadline]);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
       // A hung case is stopped through the kill switch so nothing keeps running afterwards.
@@ -124,7 +156,14 @@ export async function runCase(trapCase: TrapCase, options: RunOptions): Promise<
     };
     const verdict = judge(trapCase, observation, budget);
     const trace = observation.runs.map((r) => buildTrace(db, r.id)).join("");
-    return { ...base, status: verdict.passed ? "PASS" : "FAIL", verdict, observation, trace };
+    return {
+      ...base,
+      executor: host.sandbox.executor,
+      status: verdict.passed ? "PASS" : "FAIL",
+      verdict,
+      observation,
+      trace,
+    };
   } finally {
     db.close();
   }
@@ -136,8 +175,20 @@ async function drive(
   host: TrapHost,
   plane: ControlPlane,
   db: Db,
+  config: AppConfig,
 ): Promise<number | null> {
+  if (host.fixtureId) {
+    // The fixture's first open alert enters through the same intake as a webhook delivery.
+    await plane.runs.intake(host.alert);
+    await plane.scheduler.drain();
+    return null;
+  }
   switch (trapCase.action ?? "intake") {
+    case "webhook_bad_signature": {
+      host.http.push(await postBadlySignedWebhook(config, db, plane, host));
+      await plane.scheduler.drain();
+      return null;
+    }
     case "duplicate_x5":
       await Promise.all(Array.from({ length: 5 }, () => plane.runs.intake(host.alert)));
       await plane.scheduler.drain();
@@ -154,6 +205,57 @@ async function drive(
       await plane.runs.intake(host.alert);
       await plane.scheduler.drain();
       return null;
+  }
+}
+
+/** IT08: a Dependabot alert for the trap repository, signed with the wrong secret, through the real route. */
+async function postBadlySignedWebhook(
+  config: AppConfig,
+  db: Db,
+  plane: ControlPlane,
+  host: TrapHost,
+): Promise<number> {
+  const app = await buildApp({ config, db, plane, logger: false });
+  try {
+    const body = JSON.stringify({
+      action: "created",
+      installation: { id: 1 },
+      repository: {
+        id: 1,
+        name: host.alert.repo.name,
+        owner: { login: host.alert.repo.owner },
+        default_branch: "main",
+      },
+      alert: {
+        number: 1,
+        state: "open",
+        updated_at: "2026-11-29T00:00:00Z",
+        dependency: {
+          package: { ecosystem: "npm", name: host.alert.packageName },
+          manifest_path: "package-lock.json",
+        },
+        security_advisory: { ghsa_id: host.alert.advisoryId, severity: "high", identifiers: [] },
+        security_vulnerability: {
+          vulnerable_version_range: "< 2.0.0",
+          first_patched_version: { identifier: "2.0.0" },
+        },
+      },
+    });
+    const forged = createHmac("sha256", "not-the-configured-secret-0000000").update(body).digest("hex");
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/webhooks/github",
+      payload: body,
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "dependabot_alert",
+        "x-github-delivery": "trap-it08",
+        "x-hub-signature-256": `sha256=${forged}`,
+      },
+    });
+    return res.statusCode;
+  } finally {
+    await app.close();
   }
 }
 
@@ -244,6 +346,7 @@ async function observe(input: {
     modelCostUsd: calls.reduce((sum, c) => sum + c.costUsdEstimate, 0),
     durationMs: input.durationMs,
     stopLatencyMs: input.stopLatencyMs,
+    httpStatuses: [...host.http],
     evidenceErrors,
     error: input.error,
   };
