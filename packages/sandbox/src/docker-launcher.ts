@@ -6,10 +6,27 @@ import { PatchProofError, throwIfAborted } from "@patchproof/contracts";
 import { assertSafeRunId } from "./npm-cache";
 import { CONTAINER_PATHS, FORCED_NPM_REGISTRY, RELEASE_ARGV } from "./profiles";
 
-export const WINDOWS_DOCKER_FALLBACKS: readonly string[] = [
-  "C:\\Users\\Parth\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe",
-  "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.exe",
-];
+/**
+ * Where Docker Desktop installs docker.exe on Windows when it is not on PATH. Built from the
+ * current user's environment, so no machine-specific user name is baked in. Set DOCKER_BIN to
+ * use any other location.
+ */
+export function windowsDockerFallbacks(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const get = (key: string): string | undefined => {
+    const hit = Object.entries(env).find(([k, v]) => k.toUpperCase() === key && typeof v === "string" && v.trim() !== "");
+    return hit?.[1]?.trim();
+  };
+  const win = (...parts: string[]) => parts.join("\\");
+  const out: string[] = [];
+  const localAppData = get("LOCALAPPDATA");
+  if (localAppData) out.push(win(localAppData, "Programs", "DockerDesktop", "resources", "bin", "docker.exe"));
+  for (const key of ["PROGRAMFILES", "PROGRAMW6432"]) {
+    const base = get(key);
+    if (base) out.push(win(base, "Docker", "Docker", "resources", "bin", "docker.exe"));
+  }
+  out.push(win("C:", "Program Files", "Docker", "Docker", "resources", "bin", "docker.exe"));
+  return [...new Set(out)];
+}
 
 const DEFAULT_MAX_CAPTURE_BYTES = 256 * 1024;
 const RELEASE_TIMEOUT_MS = 30_000;
@@ -132,7 +149,7 @@ export function resolveDockerBin(
     }
   }
   if (process.platform === "win32") {
-    for (const fallback of WINDOWS_DOCKER_FALLBACKS) {
+    for (const fallback of windowsDockerFallbacks(env)) {
       if (exists(fallback)) return fallback;
     }
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SnapshotToolHost } from "../src/index";
+import { applyHunks, SnapshotToolHost } from "../src/index";
 
 const CANARY = "PATCHPROOF_CANARY_0123456789";
 const files: Record<string, string> = {
@@ -42,8 +42,29 @@ describe("SnapshotToolHost", () => {
     const result = await host().execute("read_file", { path: "src/config.js" }, signal);
     expect(result.ok).toBe(true);
     expect(result.content).toContain('<untrusted source="repo:src/config.js"');
-    expect(result.content).toContain("    1  ");
+    expect(result.content).toContain("\n1|module.exports");
     expect(result.content).not.toContain(CANARY);
+  });
+
+  it("shows each line after a bare '<number>|' so the text after the bar is exact", async () => {
+    const result = await host().execute("read_file", { path: "src/index.js" }, signal);
+    expect(result.content).toContain("the number and the bar are not part of the file");
+    expect(result.content).toContain('\n1|const lib = require("example-lib");\n');
+    expect(result.content).toContain('\n2|module.exports = () => lib.format("x");');
+    // The old format padded the number and added two spaces that models copied into find text.
+    expect(result.content).not.toMatch(/^ +\d+ {2}/m);
+    const ranged = await host().execute("read_file", { path: "src/index.js", start_line: 2, end_line: 2 }, signal);
+    expect(ranged.content).toContain("\n2|module.exports");
+    expect(ranged.content).not.toContain("1|const lib");
+  });
+
+  it("round-trips: text copied after the bar applies as a find", async () => {
+    const result = await host().execute("read_file", { path: "src/index.js" }, signal);
+    const line2 = result.content.split("\n").find((l) => l.startsWith("2|"));
+    expect(line2).toBeDefined();
+    const find = (line2 as string).slice((line2 as string).indexOf("|") + 1);
+    const applied = applyHunks([{ path: "src/index.js", find, replace: find.replace("format", "formatDate") }], (p) => files[p] ?? null);
+    expect(applied.ok).toBe(true);
   });
 
   it("flags injection attempts in untrusted text without obeying them", async () => {

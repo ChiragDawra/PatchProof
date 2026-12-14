@@ -11,7 +11,7 @@ export {
   DockerLauncher,
   resolveDockerBin,
   scrubHostProcessEnv,
-  WINDOWS_DOCKER_FALLBACKS,
+  windowsDockerFallbacks,
 } from "./docker-launcher";
 export type {
   CommandExecutionResult,

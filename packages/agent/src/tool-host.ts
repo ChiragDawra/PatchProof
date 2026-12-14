@@ -38,6 +38,18 @@ export interface ToolHostOptions {
 }
 
 const MAX_READ_LINES = 400;
+
+/**
+ * read_file shows each line as `<number>|<exact line text>`. Nothing separates the bar from the
+ * text, so whatever follows the bar is byte-for-byte what is in the file. The old format padded
+ * the number and added two spaces, and models copied those spaces into propose_patch `find`
+ * text, which then did not match (TEST_RESULTS.md, live Trap Pack).
+ */
+export const LINE_PREFIX_SEPARATOR = "|";
+
+export function formatNumberedLine(lineNumber: number, line: string): string {
+  return `${lineNumber}${LINE_PREFIX_SEPARATOR}${line}`;
+}
 const MAX_LIST = 500;
 const MAX_HITS = 100;
 
@@ -109,10 +121,11 @@ export class SnapshotToolHost implements AgentToolHost {
     const end = Math.min(lines.length, input.end_line ?? start + MAX_READ_LINES - 1, start + MAX_READ_LINES - 1);
     const numbered = lines
       .slice(start - 1, end)
-      .map((line, i) => `${String(start + i).padStart(5)}  ${line}`)
+      .map((line, i) => formatNumberedLine(start + i, line))
       .join("\n");
+    const header = "[each line is <line number>|<exact text>; the number and the bar are not part of the file]\n";
     const footer = end < lines.length ? `\n[lines ${start}-${end} of ${lines.length}]` : "";
-    return this.untrusted(`repo:${input.path}`, numbered + footer, 64 * 1024);
+    return this.untrusted(`repo:${input.path}`, header + numbered + footer, 64 * 1024);
   }
 
   private async searchCode(input: { pattern: string; glob?: string | undefined }): Promise<AgentToolResult> {
