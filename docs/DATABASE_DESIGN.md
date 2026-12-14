@@ -283,8 +283,16 @@ deterministic branch name and marker before any further write.
 
 ## Retention
 
-Not implemented yet: `pnpm db:prune` exits non-zero and nothing is deleted. The design:
+`pnpm db:prune` (operator action, `apps/api/src/db/prune.ts`). Options: `--dry-run`,
+`--artifact-days N` (default 7), `--audit-days N` (default 30).
 
-Artifacts 7 days, audit 30 days, via explicit `pnpm db:prune` (operator action).
-Never prune artifacts of non-terminal runs. Pruning audit events breaks the hash
-chain by design; prune writes a CHAIN_CHECKPOINT row in system_settings first.
+- Artifacts older than the cutoff are deleted: verified content under `ARTIFACT_DIR/content/`,
+  `ARTIFACT_DIR/<runId>.evidence.json`, and repository snapshots under `SNAPSHOT_DIR/`.
+  Anything that a non-terminal run refers to (snapshot id, candidate digest, content hashes in
+  its attempts, baseline or publication intent) is kept, whatever its age.
+- Audit events: only a contiguous prefix older than the cutoff, stopping at the first event of a
+  non-terminal run, and only if the whole chain verifies first (a broken chain is never
+  checkpointed). Before deleting, prune stores the last removed event's seq and hash as
+  `audit_chain_checkpoint` in system_settings. The append-only trigger is dropped and recreated
+  inside that one transaction. `pnpm audit:verify` then starts from the checkpoint, so editing
+  or removing any kept event is still detected, and new events continue the chain.
