@@ -52,6 +52,9 @@ export DATABASE_PATH=./data/demo-2.sqlite
 pnpm db:migrate && pnpm demo
 ```
 
+To put a public showcase online (one VM with Docker, Caddy and HTTPS), see
+[docs/DEPLOY.md](docs/DEPLOY.md).
+
 Tests: `pnpm test` (unit, contract, API and Trap Pack; no Docker), `pnpm test:docker`
 (container isolation) and `pnpm test:e2e` (every ready fixture end to end). The last
 two need Docker and `pnpm worker:build`. Latest run: [tests/TEST_RESULTS.md](tests/TEST_RESULTS.md).

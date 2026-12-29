@@ -1,0 +1,25 @@
+# Public showcase: Caddy serves the built dashboard and proxies /api to the API on loopback.
+# deploy/setup.sh fills in __HOST__ and __WEB_ROOT__ and installs this as /etc/caddy/Caddyfile.
+# Caddy gets and renews the HTTPS certificate for __HOST__ by itself.
+__HOST__ {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001 {
+			# Server-sent events (live run updates) must not be buffered.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		root * __WEB_ROOT__
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
