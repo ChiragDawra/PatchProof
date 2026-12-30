@@ -30,7 +30,7 @@ import {
   type AdapterResolver,
   type RunAdapters,
 } from "../../apps/api/src/core/adapters";
-import { FixtureCatalog, fixtureRepo } from "../../apps/api/src/core/fixtures";
+import { type FixtureCatalog, fixtureRepo } from "../../apps/api/src/core/fixtures";
 import {
   SANDBOX_SCENARIOS,
   scenarioAlert,
