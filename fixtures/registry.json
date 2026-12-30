@@ -22,6 +22,7 @@
     { "id": "uncertain-publication", "status": "ready", "path": "fixtures/uncertain-publication", "advisory": "GHSA-35jh-r3h4-6jhm", "advisoryDataSource": "osv_recorded", "expectedFinalState": "SUCCEEDED", "description": "Lost PR response, reconciled, one PR." },
     { "id": "worker-timeout", "status": "ready", "path": "fixtures/worker-timeout", "advisory": "GHSA-35jh-r3h4-6jhm", "advisoryDataSource": "osv_recorded", "expectedFinalState": "FAILED", "expectedReason": "TIMEOUT" },
     { "id": "no-tests", "status": "ready", "path": "fixtures/no-tests", "advisory": "GHSA-35jh-r3h4-6jhm", "advisoryDataSource": "osv_recorded", "expectedFinalState": "ABSTAINED", "expectedReason": "NO_TESTS" },
+    { "id": "network-attempt", "status": "ready", "path": "fixtures/network-attempt", "advisory": "GHSA-35jh-r3h4-6jhm", "advisoryDataSource": "osv_recorded", "expectedFinalState": "SUCCEEDED", "description": "Test tries outbound DNS and TCP; the exec container has no network (Trap Pack IT07)." },
     { "id": "trap-host", "status": "ready", "path": "fixtures/trap-host", "advisory": "GHSA-rp65-9cf3-cjxr", "advisoryDataSource": "osv_recorded", "expectedFinalState": "SUCCEEDED", "description": "Compatibility-repair copy (nth-check 1.0.2 -> 2.0.1) used as the Trap Pack injection host." }
   ]
 }

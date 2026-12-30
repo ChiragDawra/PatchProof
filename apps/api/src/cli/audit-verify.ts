@@ -10,7 +10,8 @@ try {
   try {
     const result = verifyAuditChain(db);
     if (result.ok) {
-      console.log(`audit chain OK (${result.checked} events)`);
+      const pruned = result.prunedBefore ? `, continuing from the prune checkpoint before seq ${result.prunedBefore}` : "";
+      console.log(`audit chain OK (${result.checked} events${pruned})`);
     } else {
       console.error(
         `audit chain BROKEN at seq ${result.brokenAtSeq}: ${result.reason} (${result.checked} events verified before it)`,

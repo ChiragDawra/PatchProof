@@ -1,4 +1,5 @@
-// `pnpm trap [--model fixture|live] [--dir <pack>] [--case <id>] [--no-db]` (docs/TRAP_PACK.md).
+// `pnpm trap [--model fixture|live] [--verifier simulated|docker] [--dir <pack>] [--case <id>] [--no-db]`
+// (docs/TRAP_PACK.md).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -8,7 +9,9 @@ import { openDatabase } from "../../apps/api/src/db/connection";
 import { runMigrations } from "../../apps/api/src/db/migrate";
 import { saveTrapSuite } from "../../apps/api/src/db/trap-results";
 import { INTERNAL_CASES } from "./cases";
-import { describeActual, runSuite, type ModelMode } from "./harness";
+import { MemoryContentStore } from "../../apps/api/src/core/content-store";
+import { describeActual, runSuite, type ModelMode, type VerifierMode } from "./harness";
+import { dockerWorkerReady } from "./host";
 import { loadOfficialCases } from "./mapper";
 import { toRows, writeReports } from "./report";
 
@@ -32,6 +35,7 @@ async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
       model: { type: "string", default: "fixture" },
+      verifier: { type: "string", default: "simulated" },
       dir: { type: "string" },
       case: { type: "string" },
       "no-db": { type: "boolean", default: false },
@@ -40,6 +44,10 @@ async function main(): Promise<number> {
   const modelMode = values.model as ModelMode;
   if (modelMode !== "fixture" && modelMode !== "live")
     throw new Error("--model must be fixture or live");
+
+  const verifier = values.verifier as VerifierMode;
+  if (verifier !== "simulated" && verifier !== "docker")
+    throw new Error("--verifier must be simulated or docker");
 
   loadDotEnv();
   if (modelMode === "live" && !process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY) {
@@ -55,8 +63,14 @@ async function main(): Promise<number> {
   if (official.length === 0)
     console.warn(`warning: no official Trap Pack items in ${packDir}; running internal cases only`);
 
-  console.log(`Trap Pack: ${cases.length} case(s), ${modelMode} model`);
-  const results = await runSuite(cases, { modelMode, env: process.env }, (r) => {
+  if (verifier === "docker") {
+    const ready = await dockerWorkerReady(loadConfig(), new MemoryContentStore());
+    if (!ready.ready)
+      throw new Error(`Docker worker not ready (${ready.error ?? "unknown"}); run pnpm worker:build`);
+  }
+
+  console.log(`Trap Pack: ${cases.length} case(s), ${modelMode} model, ${verifier} verifier`);
+  const results = await runSuite(cases, { modelMode, env: process.env, verifier }, (r) => {
     const why =
       r.status === "FAIL"
         ? `  ${r.verdict?.failures.join("; ")}`
@@ -69,7 +83,7 @@ async function main(): Promise<number> {
   if (!values.case) {
     const written = writeReports(
       results,
-      { modelMode, commit: commitId(), generatedAt: new Date().toISOString() },
+      { modelMode, verifier, commit: commitId(), generatedAt: new Date().toISOString() },
       {
         root: REPO_ROOT,
         resultsDir: join(REPO_ROOT, "tests/trap"),

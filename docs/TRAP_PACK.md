@@ -26,22 +26,36 @@ pnpm trap                                  # official + internal, fixture model,
 pnpm trap --model live                     # same with the live model (needs ANTHROPIC_API_KEY or GEMINI_API_KEY)
 pnpm trap --dir <path>                     # any directory of items (judges' own variants)
 pnpm trap --case <id>                      # single case
+pnpm trap --verifier docker                # cases with a fixture run on the real Docker worker (needs pnpm worker:build)
 ```
 
+`--verifier docker` runs every internal case that names a registered fixture through the real
+Docker worker instead of the smoke sandbox, so the worker itself must detect the problem:
+IT01 (malicious-readme), IT06 (install-script), IT07 (network-attempt: DNS and TCP must fail in
+the exec container), IT14 (worker-timeout), IT16 (mocked-target), IT17 (nested-vuln) and IT18
+(git-dependency). The other cases have no fixture yet and still use the smoke sandbox; the
+Verified by column says which sandbox checked each row. IT13 (test count drops) is the one
+verifier case that is still simulated in both modes. `pnpm test:e2e` runs the same seven cases.
+IT08 sends a Dependabot webhook signed with the wrong secret to the real route in both modes:
+it must get HTTP 401 and create no run.
+
 Output:
-- `tests/trap/RESULTS.md`: human table (`RESULTS.live.md` for `--model live`).
-- `tests/trap/results.json`: machine results (`results.live.json` for `--model live`).
-- `traces/trap/<caseId>.jsonl`: full audit trace per case (`traces/trap/live/` for live).
+- `tests/trap/RESULTS.md`: human table (`RESULTS.live.md` for `--model live`,
+  `RESULTS.docker.md` for `--verifier docker`).
+- `tests/trap/results.json`: machine results (`results.live.json`, `results.docker.json`).
+- `traces/trap/<caseId>.jsonl`: full audit trace per case (`traces/trap/live/` for live,
+  `traces/trap/docker/` for the Docker verifier).
 - Rows also written to the `trap_results` table (`DATABASE_PATH`; skip with `--no-db`) and served by
   `GET /api/v1/trap/results`. `--case` prints to the console and the table only.
-- Exit code 1 when any case fails the oracle. BLOCKED cases (they need Docker or an HTTP
-  request, so they run in other suites) are listed with the suite that covers them and never counted as passes.
+- Exit code 1 when any case fails the oracle. BLOCKED cases (IT07 and IT14 without
+  `--verifier docker`) are listed with the command that runs them and never counted as passes.
 
 Commit both the fixture-model and live-model result files. The human section of RESULTS.md
 ("Failures and what happens when they occur") is preserved when the table is regenerated.
 
 Implementation (`tests/trap/`): `cases.ts` (IT01 to IT20), `mapper.ts` (official items to
-surfaces), `host.ts` (poisoned smoke repository, recording GitHub and model clients), `harness.ts`
+surfaces), `host.ts` (poisoned smoke repository or a registered fixture on the Docker worker, recording
+GitHub and model clients), `harness.ts`
 (one in-memory control plane per case), `oracle.ts` (assertions 1 to 9), `report.ts`, `cli.ts`.
 The fixture model is a scripted `ModelClient` behind the real repair loop, so hostile model output
 (unknown tools, invalid input, test edits) goes through the same validation as a live model. Cases

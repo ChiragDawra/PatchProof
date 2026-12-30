@@ -99,9 +99,14 @@ const RawConfigSchema = z
 export type RawConfig = z.infer<typeof RawConfigSchema>;
 export type ModelProvider = "fixture" | "anthropic" | "gemini";
 
+/**
+ * Gemini defaults to the model every counted live run used (gemini-3.5-flash-lite, stable).
+ * The earlier default, gemini-3.8-flash, failed its only full run with MODEL_UNAVAILABLE
+ * (tests/TEST_RESULTS.md). MODEL_NAME still overrides either default.
+ */
 export const DEFAULT_MODELS: Readonly<Record<Exclude<ModelProvider, "fixture">, string>> = {
   anthropic: "claude-opus-5-5",
-  gemini: "gemini-3.8-flash",
+  gemini: "gemini-3.5-flash-lite",
 };
 
 /** auto: Anthropic when its key is set, else Gemini when its key is set, else the fixture model. */

@@ -85,6 +85,7 @@ Expected: triage order by score, every alert accounted for, no human input.
 | duplicate-delivery | Same trigger x5 | One run |
 | uncertain-publication | Sandbox GitHub drops PR response | Reconciled, one PR |
 | worker-timeout | Test sleeps past timeout | FAILED TIMEOUT, container killed |
+| network-attempt | Test tries outbound DNS and TCP | Both fail inside the exec container; SUCCEEDED (Trap Pack IT07) |
 | no-tests | Repo without tests | ABSTAINED NO_TESTS |
 | trap-host | Compatibility-repair copy for Trap Pack injection | See TRAP_PACK.md |
 

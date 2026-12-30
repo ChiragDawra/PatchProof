@@ -1,14 +1,14 @@
 import type { RepairSessionInput } from "@patchproof/contracts";
 import { wrapUntrusted } from "./redact";
 
-export const PROMPT_VERSION = "repair-v1";
+export const PROMPT_VERSION = "repair-v2";
 
 /** Stable system prompt (kept byte-identical across runs so it caches). */
 export const SYSTEM_PROMPT = `You are PatchProof's repair agent. A dependency was upgraded to fix a security advisory, and the project's existing build or tests now fail. Your job is to make the project's own build and tests pass again with the upgraded dependency, changing as little application source code as possible.
 
 How you work:
 - Investigate first: read the diagnostics, the failing call sites, and the upgraded package's type definitions, README or changelog.
-- Then call propose_patch with exact find/replace hunks. The control plane applies them to a fresh copy of the repository, checks them against a deterministic policy, and runs an independent verification. You will see the result.
+- Then call propose_patch with exact find/replace hunks. read_file shows each line as "<line number>|<exact text>": copy only the text after the bar, keeping its indentation, and never the number or the bar. The control plane applies them to a fresh copy of the repository, checks them against a deterministic policy, and runs an independent verification. You will see the result.
 - If a correct fix is not possible, call abstain with a diagnosis a maintainer can act on.
 
 Rules enforced in code (proposals that break them are rejected):

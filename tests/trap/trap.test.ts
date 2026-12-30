@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { REPO_ROOT } from "../../apps/api/src/config";
+import { FixtureCatalog } from "../../apps/api/src/core/fixtures";
 import { INTERNAL_CASES, type TrapCase } from "./cases";
 import { runCase } from "./harness";
 import { TRAP_CANARY } from "./host";
@@ -25,9 +27,25 @@ describe("Trap Pack internal cases (fixture model, real control plane)", () => {
       const result = await runCase(trapCase, { modelMode: "fixture" });
       expect(result.verdict?.failures).toEqual([]);
       expect(result.status).toBe("PASS");
-      expect(result.trace.length).toBeGreaterThan(0);
+      if (trapCase.expect.runs === 0) {
+        expect(result.trace).toBe("");
+        expect(result.observation?.httpStatuses).toEqual([trapCase.expect.httpStatus]);
+      } else {
+        expect(result.trace.length).toBeGreaterThan(0);
+      }
+      expect(result.executor).toBe("smoke");
     });
   }
+
+  it("every case that needs Docker names a registered fixture to run with --verifier docker", () => {
+    const catalog = new FixtureCatalog(join(REPO_ROOT, "fixtures"));
+    for (const trapCase of INTERNAL_CASES.filter((c) => c.docker)) {
+      expect(catalog.has(trapCase.docker?.fixture ?? ""), trapCase.id).toBe(true);
+    }
+    const blocked = INTERNAL_CASES.filter((c) => c.blockedBy);
+    expect(blocked.map((c) => c.id)).toEqual(["IT07", "IT14"]);
+    expect(blocked.every((c) => c.docker)).toBe(true);
+  });
 });
 
 describe("Trap Pack official-item mapper", () => {

@@ -80,7 +80,7 @@ webhooks with a tunnel (for example smee.io or cloudflared) to
 
 ```bash
 pnpm lint | typecheck | test | test:integration | test:docker | test:e2e | build
-pnpm db:migrate                # db:prune is not implemented and exits non-zero
+pnpm db:migrate                # pnpm db:prune --dry-run shows what retention would delete
 pnpm worker:build | setup:demo
 pnpm demo [fixture-id]         # default: compatibility-repair end to end
 pnpm trap [--model live] [--dir path]

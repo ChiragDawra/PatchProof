@@ -93,7 +93,7 @@ describe("adapter resolution", () => {
 
 describe("model provider selection", () => {
   it("picks Anthropic, then Gemini, then the fixture model, with provider-specific defaults", () => {
-    expect(loadConfig({ GEMINI_API_KEY: "g".repeat(30) })).toMatchObject({ modelProvider: "gemini", modelName: "gemini-3.8-flash" });
+    expect(loadConfig({ GEMINI_API_KEY: "g".repeat(30) })).toMatchObject({ modelProvider: "gemini", modelName: "gemini-3.5-flash-lite" });
     expect(loadConfig({ GEMINI_API_KEY: "g".repeat(30), ANTHROPIC_API_KEY: "a".repeat(30) })).toMatchObject({
       modelProvider: "anthropic",
       modelName: "claude-opus-5-5",

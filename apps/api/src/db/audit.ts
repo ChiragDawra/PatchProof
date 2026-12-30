@@ -39,8 +39,10 @@ export function appendAuditEvent(db: Db, input: AppendAuditInput): AuditEvent {
     const last = db
       .prepare("SELECT seq, hash FROM audit_events ORDER BY seq DESC LIMIT 1")
       .get() as { seq: number; hash: string } | undefined;
-    const seq = (last?.seq ?? 0) + 1;
-    const prevHash = last?.hash ?? GENESIS_HASH;
+    // After a prune removed every event, the chain continues from the checkpoint.
+    const start = last ? null : auditChainStart(db);
+    const seq = last ? last.seq + 1 : (start as { seq: number }).seq;
+    const prevHash = last ? last.hash : (start as { prevHash: string }).prevHash;
     const timestamp = input.timestamp ?? nowIso();
     const body = { seq, runId: input.runId, type: input.type, actor: input.actor, timestamp, payload };
     const hash = computeAuditHash(prevHash, body);
@@ -52,15 +54,59 @@ export function appendAuditEvent(db: Db, input: AppendAuditInput): AuditEvent {
   })();
 }
 
+export const AUDIT_CHECKPOINT_KEY = "audit_chain_checkpoint";
+
+export interface AuditCheckpoint {
+  /** seq of the last pruned event; the next kept event must have seq + 1. */
+  readonly seq: number;
+  /** hash of the last pruned event; the next kept event's prev_hash must equal it. */
+  readonly hash: string;
+  /** Total events pruned over all prune runs. */
+  readonly prunedTotal: number;
+  readonly prunedAt: string;
+}
+
+export function readAuditCheckpoint(db: Db): AuditCheckpoint | null {
+  const row = db.prepare("SELECT value_json FROM system_settings WHERE key = ?").get(AUDIT_CHECKPOINT_KEY) as
+    | { value_json: string }
+    | undefined;
+  if (!row) return null;
+  const value = JSON.parse(row.value_json) as Partial<AuditCheckpoint>;
+  if (
+    typeof value.seq !== "number" ||
+    !Number.isInteger(value.seq) ||
+    value.seq < 1 ||
+    typeof value.hash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(value.hash)
+  ) {
+    throw new Error(`${AUDIT_CHECKPOINT_KEY} in system_settings is malformed`);
+  }
+  return {
+    seq: value.seq,
+    hash: value.hash,
+    prunedTotal: typeof value.prunedTotal === "number" ? value.prunedTotal : value.seq,
+    prunedAt: typeof value.prunedAt === "string" ? value.prunedAt : "",
+  };
+}
+
+/** Where the chain starts: genesis, or the checkpoint left by an earlier prune. */
+export function auditChainStart(db: Db): { seq: number; prevHash: string } {
+  const checkpoint = readAuditCheckpoint(db);
+  return checkpoint ? { seq: checkpoint.seq + 1, prevHash: checkpoint.hash } : { seq: 1, prevHash: GENESIS_HASH };
+}
+
 export type ChainVerification =
-  | { ok: true; checked: number }
+  | { ok: true; checked: number; prunedBefore?: number }
   | { ok: false; checked: number; brokenAtSeq: number; reason: string };
 
 /** `pnpm audit:verify`: recomputes every hash. Tamper-evident, not tamper-proof. */
 export function verifyAuditChain(db: Db): ChainVerification {
   const rows = db.prepare("SELECT * FROM audit_events ORDER BY seq ASC").iterate() as IterableIterator<AuditRow>;
-  let expectedPrev = GENESIS_HASH;
-  let expectedSeq = 1;
+  // A prune leaves a checkpoint (seq and hash of the last removed event); the kept events must
+  // continue exactly from it, so editing or removing kept events is still detected.
+  const start = auditChainStart(db);
+  let expectedPrev = start.prevHash;
+  let expectedSeq = start.seq;
   let checked = 0;
   for (const row of rows) {
     if (row.seq !== expectedSeq) {
@@ -84,5 +130,5 @@ export function verifyAuditChain(db: Db): ChainVerification {
     expectedSeq += 1;
     checked += 1;
   }
-  return { ok: true, checked };
+  return start.seq > 1 ? { ok: true, checked, prunedBefore: start.seq } : { ok: true, checked };
 }

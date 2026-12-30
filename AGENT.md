@@ -8,7 +8,7 @@ Submission document: which models, tools and loop PatchProof uses.
 | Role | Model | Settings |
 |---|---|---|
 | Repair agent | `claude-opus-5-5` via Anthropic Messages API (TypeScript SDK `@anthropic-ai/sdk`) | Adaptive thinking, effort `high`, streaming, strict tools, `tool_choice: auto`, server-side refusal fallback |
-| Repair agent (alternative) | `gemini-3.8-flash` via the Gemini `generateContent` REST API | Model-default thinking, function calling `AUTO`, thought signatures and call ids replayed. A tool call runs only if the turn ended with `STOP` |
+| Repair agent (alternative) | `gemini-3.5-flash-lite` (default; `MODEL_NAME` overrides) via the Gemini `generateContent` REST API | Model-default thinking, function calling `AUTO`, thought signatures and call ids replayed. A tool call runs only if the turn ended with `STOP` |
 | No-key mode | Scripted fixture model | Deterministic per fixture, labelled `model: fixture` in UI, trace and PR |
 
 Nothing else is model-driven. Triage, version selection, verification, policy and
